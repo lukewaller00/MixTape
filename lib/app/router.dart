@@ -1,0 +1,483 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/models/models.dart';
+import '../core/storage/library_storage.dart';
+import '../core/theme/theme.dart';
+import '../features/burn/presentation/burn_screens.dart';
+import '../features/burn/presentation/widgets/duplicate_album_dialog.dart';
+import '../features/import/audio_import_service.dart';
+import '../features/library/album_detail_view.dart';
+import '../features/library/cd_shelf_view.dart';
+import '../features/library/widgets/library_sheets.dart';
+import '../features/player/domain/playback_state.dart';
+import '../features/player/presentation/mini_player_bar.dart';
+import '../features/player/presentation/now_playing_screen.dart';
+import 'providers.dart';
+
+/// Canonical `go_router` route paths for BurnDrop.
+abstract final class BurnRoutes {
+  static const String shelf = '/';
+  static const String albumDetailPattern = '/album/:albumId';
+  static const String burnPattern = '/burn/:albumId';
+  static const String receive = '/receive';
+  static const String nowPlaying = '/player';
+
+  static String albumDetail(String albumId) => '/album/$albumId';
+  static String burn(String albumId, {String? resumeSessionId}) =>
+      resumeSessionId != null && resumeSessionId.isNotEmpty
+          ? '/burn/$albumId?resume=${Uri.encodeQueryComponent(resumeSessionId)}'
+          : '/burn/$albumId';
+  static String receiveWithResume(String resumeSessionId) =>
+      '/receive?resume=${Uri.encodeQueryComponent(resumeSessionId)}';
+}
+
+/// Optional screen builder hooks so widget tests can override Burn / Receive
+/// screens cleanly if needed while production routes wire straight to
+/// [BurnSendScreen] and [BurnReceiveScreen].
+typedef BurnRouteBuilder = Widget Function(
+  BuildContext context,
+  String albumId, {
+  String? resumeSessionId,
+});
+typedef ReceiveRouteBuilder = Widget Function(
+  BuildContext context, {
+  String? resumeSessionId,
+});
+
+final burnScreenBuilderProvider = Provider<BurnRouteBuilder>((ref) {
+  return (context, albumId, {resumeSessionId}) => BurnSendScreen(
+        albumId: albumId,
+        resumeSessionId: resumeSessionId,
+      );
+});
+
+final receiveScreenBuilderProvider = Provider<ReceiveRouteBuilder>((ref) {
+  return (context, {resumeSessionId}) => BurnReceiveScreen(
+        resumeSessionId: resumeSessionId,
+      );
+});
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+  final shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
+
+  return GoRouter(
+    navigatorKey: rootNavigatorKey,
+    initialLocation: BurnRoutes.shelf,
+    routes: [
+      ShellRoute(
+        navigatorKey: shellNavigatorKey,
+        builder: (context, state, child) => _LibraryShell(child: child),
+        routes: [
+          GoRoute(
+            path: BurnRoutes.shelf,
+            builder: (context, state) => const _ShelfRouteScreen(),
+          ),
+          GoRoute(
+            path: BurnRoutes.albumDetailPattern,
+            builder: (context, state) {
+              final albumId = state.pathParameters['albumId'] ?? '';
+              return _AlbumDetailRouteScreen(albumId: albumId);
+            },
+          ),
+        ],
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: BurnRoutes.burnPattern,
+        builder: (context, state) {
+          final albumId = state.pathParameters['albumId'] ?? '';
+          final resumeId = state.uri.queryParameters['resume'];
+          return Consumer(
+            builder: (context, ref, _) => ref.watch(burnScreenBuilderProvider)(
+              context,
+              albumId,
+              resumeSessionId: resumeId,
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: BurnRoutes.receive,
+        builder: (context, state) {
+          final resumeId = state.uri.queryParameters['resume'];
+          return Consumer(
+            builder: (context, ref, _) =>
+                ref.watch(receiveScreenBuilderProvider)(
+              context,
+              resumeSessionId: resumeId,
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: BurnRoutes.nowPlaying,
+        builder: (context, state) => const _NowPlayingRouteScreen(),
+      ),
+    ],
+  );
+});
+
+File? _resolveCoverSafe(LibraryStorage storage, String? coverPath) {
+  if (coverPath == null || coverPath.isEmpty) return null;
+  try {
+    return storage.resolveLibraryFile(coverPath);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Persistent shell hosting the docked `MiniPlayerBarView` across Shelf and
+/// Album Detail routes (`docs/ARCHITECTURE.md` §3).
+class _LibraryShell extends ConsumerWidget {
+  const _LibraryShell({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playbackAsync = ref.watch(playbackStateProvider);
+    final playback = playbackAsync.valueOrNull ?? const BurnPlaybackState();
+    final controller = ref.watch(playbackControllerProvider);
+    final storage = ref.watch(libraryStorageProvider);
+
+    return Stack(
+      children: [
+        Positioned.fill(child: child),
+        if (playback.hasTrack)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: MiniPlayerBarView(
+              state: playback,
+              coverFile: _resolveCoverSafe(storage, playback.album?.coverPath),
+              onTogglePlayPause: () => unawaited(controller.togglePlayPause()),
+              onSkipNext: () => unawaited(controller.skipToNext()),
+              onTap: () => context.push(BurnRoutes.nowPlaying),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ShelfRouteScreen extends ConsumerStatefulWidget {
+  const _ShelfRouteScreen();
+
+  @override
+  ConsumerState<_ShelfRouteScreen> createState() => _ShelfRouteScreenState();
+}
+
+class _ShelfRouteScreenState extends ConsumerState<_ShelfRouteScreen> {
+  bool _isLoadingSamples = false;
+  bool _isImporting = false;
+
+  Future<void> _loadSampleAlbums() async {
+    if (_isLoadingSamples) return;
+    setState(() => _isLoadingSamples = true);
+    try {
+      final generator = ref.read(sampleAlbumGeneratorProvider);
+      final result = await generator.loadSampleAlbums();
+      if (!mounted) return;
+      final message = result.addedCount > 0
+          ? 'Loaded ${result.addedCount} playable sample ${result.addedCount == 1 ? 'album' : 'albums'}.'
+          : 'All sample albums are already on your shelf.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not generate sample albums: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingSamples = false);
+      }
+    }
+  }
+
+  Future<void> _removeSampleAlbums() async {
+    if (_isLoadingSamples) return;
+    setState(() => _isLoadingSamples = true);
+    try {
+      final removed =
+          await ref.read(sampleAlbumGeneratorProvider).removeSampleAlbums();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            removed > 0
+                ? 'Removed $removed sample ${removed == 1 ? 'album' : 'albums'}.'
+                : 'No sample albums to remove.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to remove sample albums: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingSamples = false);
+      }
+    }
+  }
+
+  Future<DuplicatePolicy?> _resolveImportDuplicate(
+    ImportDuplicatePrompt prompt,
+  ) async {
+    if (!mounted) return null;
+    final choice = await showDuplicateAlbumDialog(
+      context,
+      albumTitle: prompt.albumTitle,
+      artistName: prompt.artistName,
+      senderName: 'Local Import',
+      trackCount: prompt.trackCount,
+    );
+    return switch (choice) {
+      DuplicateAlbumChoice.keepBoth => DuplicatePolicy.keepBoth,
+      DuplicateAlbumChoice.replace => DuplicatePolicy.replace,
+      DuplicateAlbumChoice.cancel => null,
+    };
+  }
+
+  Future<void> _runImport(
+    Future<ImportResult> Function(AudioImportService service) action,
+  ) async {
+    if (_isImporting) return;
+    setState(() => _isImporting = true);
+    try {
+      final service = ref.read(albumImportServiceProvider);
+      final result = await action(service);
+      if (!mounted || result.cancelled) return;
+      final summary = result.hasImported
+          ? 'Imported ${result.importedAlbums.length} ${result.importedAlbums.length == 1 ? 'album' : 'albums'}.'
+          : (result.warnings.isNotEmpty
+              ? result.warnings.first
+              : 'No new albums imported.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(summary)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Import failed: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isImporting = false);
+      }
+    }
+  }
+
+  void _openImportSheet() {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetCtx) => ImportMusicSheet(
+          onImportFolder: () => unawaited(
+            _runImport(
+              (s) => s.pickAndImportDirectory(
+                onDuplicate: _resolveImportDuplicate,
+              ),
+            ),
+          ),
+          onImportAudioFiles: () => unawaited(
+            _runImport(
+              (s) => s.pickAndImportFiles(
+                onDuplicate: _resolveImportDuplicate,
+              ),
+            ),
+          ),
+          onImportZip: () => unawaited(
+            _runImport(
+              (s) => s.pickAndImportZip(
+                onDuplicate: _resolveImportDuplicate,
+              ),
+            ),
+          ),
+          onLoadSampleAlbums: () => unawaited(_loadSampleAlbums()),
+        ),
+      ),
+    );
+  }
+
+  void _openSettingsSheet() {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetCtx) => Consumer(
+          builder: (context, sheetRef, _) {
+            final settings =
+                sheetRef.watch(settingsProvider).valueOrNull ?? const AppSettings();
+            final hasSamples =
+                sheetRef.watch(hasSampleAlbumsProvider).valueOrNull ?? false;
+            final settingsRepo = sheetRef.read(settingsRepositoryProvider);
+
+            return LibrarySettingsSheet(
+              settings: settings,
+              hasSampleAlbums: hasSamples,
+              isBusySamples: _isLoadingSamples,
+              onToggleIgnoreLeadingThe: (value) =>
+                  unawaited(settingsRepo.setIgnoreLeadingThe(value)),
+              onSaveDeviceName: (name) =>
+                  unawaited(settingsRepo.setDeviceDisplayName(name)),
+              onToggleBurnSfx: (value) =>
+                  unawaited(settingsRepo.setBurnSfxEnabled(value)),
+              onLoadSampleAlbums: () {
+                Navigator.of(sheetCtx).pop();
+                unawaited(_loadSampleAlbums());
+              },
+              onRemoveSampleAlbums: () {
+                Navigator.of(sheetCtx).pop();
+                unawaited(_removeSampleAlbums());
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sectionsAsync = ref.watch(shelfSectionsProvider);
+    final settings =
+        ref.watch(settingsProvider).valueOrNull ?? const AppSettings();
+    final playback =
+        ref.watch(playbackStateProvider).valueOrNull ?? const BurnPlaybackState();
+    final storage = ref.watch(libraryStorageProvider);
+
+    return sectionsAsync.when(
+      loading: () => const Scaffold(
+        backgroundColor: BurnColors.cabinetBg,
+        body: Center(
+          child: CircularProgressIndicator(color: BurnColors.laserAmber),
+        ),
+      ),
+      error: (err, _) => Scaffold(
+        backgroundColor: BurnColors.cabinetBg,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Could not load library: $err',
+              style: const TextStyle(color: BurnColors.statusError),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+      data: (sections) => CdShelfView(
+        sections: sections,
+        settings: settings,
+        isLoadingSamples: _isLoadingSamples,
+        isImporting: _isImporting,
+        bottomInset: playback.hasTrack ? 96 : 0,
+        resumableBanner: const ShelfResumableBurnBanner(),
+        resolveCoverFile: (coverPath) => _resolveCoverSafe(storage, coverPath),
+        onOpenAlbum: (album) =>
+            unawaited(context.push(BurnRoutes.albumDetail(album.id))),
+        onQuickBurnAlbum: (album) =>
+            unawaited(context.push(BurnRoutes.burn(album.id))),
+        onOpenReceive: () => unawaited(context.push(BurnRoutes.receive)),
+        onOpenImport: _openImportSheet,
+        onOpenSettings: _openSettingsSheet,
+        onLoadSampleAlbums: () => unawaited(_loadSampleAlbums()),
+      ),
+    );
+  }
+}
+
+class _AlbumDetailRouteScreen extends ConsumerWidget {
+  const _AlbumDetailRouteScreen({required this.albumId});
+
+  final String albumId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detailAsync = ref.watch(albumDetailProvider(albumId));
+    final playback =
+        ref.watch(playbackStateProvider).valueOrNull ?? const BurnPlaybackState();
+    final controller = ref.watch(playbackControllerProvider);
+    final storage = ref.watch(libraryStorageProvider);
+
+    return detailAsync.when(
+      loading: () => const Scaffold(
+        backgroundColor: BurnColors.cabinetBg,
+        body: Center(
+          child: CircularProgressIndicator(color: BurnColors.laserAmber),
+        ),
+      ),
+      error: (err, _) => Scaffold(
+        backgroundColor: BurnColors.cabinetBg,
+        appBar: AppBar(title: const Text('Album')),
+        body: Center(child: Text('Error loading album: $err')),
+      ),
+      data: (detail) {
+        if (detail == null) {
+          return Scaffold(
+            backgroundColor: BurnColors.cabinetBg,
+            appBar: AppBar(title: const Text('Album')),
+            body: const Center(child: Text('Album not found.')),
+          );
+        }
+
+        return AlbumDetailView(
+          detail: detail,
+          coverFile: _resolveCoverSafe(storage, detail.album.coverPath),
+          activeTrackId: playback.album?.id == detail.album.id
+              ? playback.currentTrack?.id
+              : null,
+          isPlaying: playback.album?.id == detail.album.id && playback.isPlaying,
+          bottomInset: playback.hasTrack ? 96 : 0,
+          onBurnCopy: () => unawaited(context.push(BurnRoutes.burn(detail.album.id))),
+          onPlayTrack: (index) => unawaited(
+            controller.playAlbum(detail, initialTrackIndex: index),
+          ),
+          onDeleteAlbum: () async {
+            if (playback.album?.id == detail.album.id) {
+              await controller.stop();
+            }
+            await ref.read(libraryRepositoryProvider).deleteAlbum(detail.album.id);
+            if (context.mounted) {
+              context.pop();
+            }
+          },
+        );
+      },
+    );
+  }
+}
+
+class _NowPlayingRouteScreen extends ConsumerWidget {
+  const _NowPlayingRouteScreen();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback =
+        ref.watch(playbackStateProvider).valueOrNull ?? const BurnPlaybackState();
+    final controller = ref.watch(playbackControllerProvider);
+    final storage = ref.watch(libraryStorageProvider);
+
+    return NowPlayingView(
+      state: playback,
+      controller: controller,
+      coverFile: _resolveCoverSafe(storage, playback.album?.coverPath),
+      onClose: () => context.pop(),
+      onBurnAlbum: (albumId) => unawaited(context.push(BurnRoutes.burn(albumId))),
+    );
+  }
+}
