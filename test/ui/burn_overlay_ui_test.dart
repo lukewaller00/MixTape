@@ -32,6 +32,7 @@ class _FakeBurnTransportClient implements BurnTransportClient {
   final _p2pClosed = StreamController<P2pChannelClosedEvent>.broadcast();
   final _linkState = StreamController<LinkStateEvent>.broadcast();
   final _nativeError = StreamController<NativeErrorEvent>.broadcast();
+  final _sharedFiles = StreamController<List<String>>.broadcast();
 
   void emitPeer(DiscoveredPeer peer) => _peerDiscovered.add(peer);
   void emitLockOn(ProximityLockOnEvent event) => _proximityLockOn.add(event);
@@ -56,6 +57,8 @@ class _FakeBurnTransportClient implements BurnTransportClient {
   Stream<LinkStateEvent> get linkStateChanged => _linkState.stream;
   @override
   Stream<NativeErrorEvent> get nativeErrors => _nativeError.stream;
+  @override
+  Stream<List<String>> get sharedFilesReceived => _sharedFiles.stream;
 
   @override
   Future<NativeCapabilities> getCapabilities() async => NativeCapabilities(
@@ -137,6 +140,26 @@ class _FakeBurnTransportClient implements BurnTransportClient {
   @override
   Future<int> getAvailableStorageBytes(String path) async =>
       2 * 1024 * 1024 * 1024;
+  @override
+  Future<AudioAnalysisResult> analyzeAudioFile(
+          String filePath, int bucketCount) async =>
+      AudioAnalysisResult(
+        durationMs: 12000,
+        sampleRate: 44100,
+        channels: 2,
+        waveformPeaks: List<double>.filled(bucketCount, 0.5),
+      );
+  @override
+  Future<AudioRenderResult> renderAudioSegment(
+          AudioRenderSegmentRequest request) async =>
+      AudioRenderResult(
+        outputPath: request.outputPath,
+        durationMs: request.endMs - request.startMs,
+        fileSizeBytes: 1024,
+        mimeType: request.outputFormat == 'wav' ? 'audio/wav' : 'audio/mp4',
+      );
+  @override
+  Future<List<String>> consumePendingSharedFiles() async => const [];
 
   @override
   Future<void> dispose() async {
@@ -150,6 +173,7 @@ class _FakeBurnTransportClient implements BurnTransportClient {
     unawaited(_p2pClosed.close());
     unawaited(_linkState.close());
     unawaited(_nativeError.close());
+    unawaited(_sharedFiles.close());
   }
 }
 

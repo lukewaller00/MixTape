@@ -2,16 +2,21 @@ package com.burndrop.burn_transport
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
+import android.provider.OpenableColumns
 import android.util.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.PluginRegistry
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
 
 /**
  * Main Flutter Android plugin entry point implementing Pigeon [TransportHostApi]
@@ -22,6 +27,7 @@ class BurnTransportPlugin :
     FlutterPlugin,
     ActivityAware,
     PluginRegistry.RequestPermissionsResultListener,
+    PluginRegistry.NewIntentListener,
     TransportHostApi {
 
     companion object {
@@ -42,6 +48,8 @@ class BurnTransportPlugin :
     private var offGridManager: OffGridP2pManager? = null
 
     private var lastTcpPortHint: Long = 0L
+    private val studioExecutor = Executors.newSingleThreadExecutor()
+    private val pendingSharedFiles = mutableListOf<String>()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val ctx = binding.applicationContext
@@ -140,6 +148,7 @@ class BurnTransportPlugin :
         mdnsManager?.stop()
         proximity?.dispose()
         offGridManager?.dispose()
+        studioExecutor.shutdownNow()
         appContext?.let { BurnTransferForegroundService.stop(it) }
 
         bleManager = null
@@ -159,10 +168,13 @@ class BurnTransportPlugin :
         activity = binding.activity
         activityBinding = binding
         binding.addRequestPermissionsResultListener(this)
+        binding.addOnNewIntentListener(this)
+        handleShareIntent(binding.activity.intent, notifyFlutter = false)
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
         activityBinding?.removeRequestPermissionsResultListener(this)
+        activityBinding?.removeOnNewIntentListener(this)
         activityBinding = null
         activity = null
     }
@@ -171,12 +183,18 @@ class BurnTransportPlugin :
         activity = binding.activity
         activityBinding = binding
         binding.addRequestPermissionsResultListener(this)
+        binding.addOnNewIntentListener(this)
     }
 
     override fun onDetachedFromActivity() {
         activityBinding?.removeRequestPermissionsResultListener(this)
+        activityBinding?.removeOnNewIntentListener(this)
         activityBinding = null
         activity = null
+    }
+
+    override fun onNewIntent(intent: Intent): Boolean {
+        return handleShareIntent(intent, notifyFlutter = true)
     }
 
     override fun onRequestPermissionsResult(
@@ -475,6 +493,131 @@ class BurnTransportPlugin :
         } catch (e: Exception) {
             Log.w(TAG, "Unable to query StatFs for $path", e)
             callback(Result.success(-1L))
+        }
+    }
+
+    override fun analyzeAudioFile(
+        filePath: String,
+        bucketCount: Long,
+        callback: (Result<AudioAnalysisResult>) -> Unit,
+    ) {
+        val safeCallback = mainCallback(callback)
+        studioExecutor.execute {
+            try {
+                val res = AudioStudioProcessor.analyzeAudioFile(
+                    filePath = filePath,
+                    bucketCount = bucketCount.toInt(),
+                )
+                safeCallback(Result.success(res))
+            } catch (e: Exception) {
+                Log.w(TAG, "analyzeAudioFile failed", e)
+                safeCallback(Result.failure(FlutterError("AUDIO_ANALYZE_FAILED", e.message ?: "Analyze failed", null)))
+            }
+        }
+    }
+
+    override fun renderAudioSegment(
+        request: AudioRenderSegmentRequest,
+        callback: (Result<AudioRenderResult>) -> Unit,
+    ) {
+        val safeCallback = mainCallback(callback)
+        studioExecutor.execute {
+            try {
+                val res = AudioStudioProcessor.renderAudioSegment(request)
+                safeCallback(Result.success(res))
+            } catch (e: Exception) {
+                Log.w(TAG, "renderAudioSegment failed", e)
+                safeCallback(Result.failure(FlutterError("AUDIO_RENDER_FAILED", e.message ?: "Render failed", null)))
+            }
+        }
+    }
+
+    override fun consumePendingSharedFiles(callback: (Result<List<String>>) -> Unit) {
+        val drained = synchronized(pendingSharedFiles) {
+            val copy = pendingSharedFiles.toList()
+            pendingSharedFiles.clear()
+            copy
+        }
+        callback(Result.success(drained))
+    }
+
+    private fun handleShareIntent(intent: Intent?, notifyFlutter: Boolean): Boolean {
+        if (intent == null) return false
+        val action = intent.action ?: return false
+        if (action != Intent.ACTION_SEND &&
+            action != Intent.ACTION_SEND_MULTIPLE &&
+            action != Intent.ACTION_VIEW
+        ) {
+            return false
+        }
+        val ctx = appContext ?: return false
+
+        val uris = mutableListOf<Uri>()
+        @Suppress("DEPRECATION")
+        when (action) {
+            Intent.ACTION_SEND -> {
+                val u = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (u != null) uris.add(u)
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                if (list != null) uris.addAll(list)
+            }
+            Intent.ACTION_VIEW -> {
+                intent.data?.let { uris.add(it) }
+            }
+        }
+
+        if (uris.isEmpty()) return false
+        studioExecutor.execute {
+            val copied = mutableListOf<String>()
+            val inboxDir = File(ctx.cacheDir, "shared_inbox").apply { mkdirs() }
+            for (uri in uris) {
+                copySharedUri(ctx, uri, inboxDir)?.let { copied.add(it) }
+            }
+            if (copied.isNotEmpty()) {
+                if (notifyFlutter) {
+                    postToMain { flutterApi?.onSharedFilesReceived(copied) {} }
+                } else {
+                    synchronized(pendingSharedFiles) {
+                        pendingSharedFiles.addAll(copied)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    private fun copySharedUri(ctx: Context, uri: Uri, inboxDir: File): String? {
+        return try {
+            var displayName = "shared_audio_${UUID.randomUUID().toString().take(8)}"
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val name = cursor.getString(0)?.trim()
+                        if (!name.isNullOrEmpty()) {
+                            displayName = name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                        }
+                    }
+                }
+            val dest = File(inboxDir, "${UUID.randomUUID().toString().take(6)}_$displayName")
+            ctx.contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            if (dest.length() > 0L) dest.absolutePath else null
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to copy shared URI $uri", e)
+            null
         }
     }
 

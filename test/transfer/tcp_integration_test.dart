@@ -119,6 +119,7 @@ class _FakeTransportClient implements BurnTransportClient {
   final _p2pClosed = StreamController<P2pChannelClosedEvent>.broadcast();
   final _linkState = StreamController<LinkStateEvent>.broadcast();
   final _errors = StreamController<NativeErrorEvent>.broadcast();
+  final _sharedFiles = StreamController<List<String>>.broadcast();
 
   static void linkPair(_FakeTransportClient a, _FakeTransportClient b) {
     a.peer = b;
@@ -145,6 +146,8 @@ class _FakeTransportClient implements BurnTransportClient {
   Stream<LinkStateEvent> get linkStateChanged => _linkState.stream;
   @override
   Stream<NativeErrorEvent> get nativeErrors => _errors.stream;
+  @override
+  Stream<List<String>> get sharedFilesReceived => _sharedFiles.stream;
 
   @override
   Future<NativeCapabilities> getCapabilities() async => NativeCapabilities(
@@ -282,6 +285,29 @@ class _FakeTransportClient implements BurnTransportClient {
   @override
   Future<int> getAvailableStorageBytes(String path) async =>
       10 * 1024 * 1024 * 1024;
+  @override
+  Future<AudioAnalysisResult> analyzeAudioFile(
+    String filePath,
+    int bucketCount,
+  ) async =>
+      AudioAnalysisResult(
+        durationMs: 12000,
+        sampleRate: 44100,
+        channels: 2,
+        waveformPeaks: List<double>.filled(bucketCount, 0.5),
+      );
+  @override
+  Future<AudioRenderResult> renderAudioSegment(
+    AudioRenderSegmentRequest request,
+  ) async =>
+      AudioRenderResult(
+        outputPath: request.outputPath,
+        durationMs: request.endMs - request.startMs,
+        fileSizeBytes: 1024,
+        mimeType: request.outputFormat == 'wav' ? 'audio/wav' : 'audio/mp4',
+      );
+  @override
+  Future<List<String>> consumePendingSharedFiles() async => const [];
 
   @override
   Future<void> dispose() async {
@@ -296,6 +322,7 @@ class _FakeTransportClient implements BurnTransportClient {
       _p2pClosed.close(),
       _linkState.close(),
       _errors.close(),
+      _sharedFiles.close(),
     ]);
   }
 }

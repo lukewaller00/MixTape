@@ -475,6 +475,145 @@ struct DiscoveredPeer: Hashable {
   }
 }
 
+/// Audio waveform & duration metadata returned by [TransportHostApi.analyzeAudioFile].
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct AudioAnalysisResult: Hashable {
+  var durationMs: Int64
+  var sampleRate: Int64
+  var channels: Int64
+  /// Normalized peak values in `[0.0, 1.0]`.
+  var waveformPeaks: [Double]
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> AudioAnalysisResult? {
+    let durationMs = pigeonVar_list[0] as! Int64
+    let sampleRate = pigeonVar_list[1] as! Int64
+    let channels = pigeonVar_list[2] as! Int64
+    let waveformPeaks = pigeonVar_list[3] as! [Double]
+
+    return AudioAnalysisResult(
+      durationMs: durationMs,
+      sampleRate: sampleRate,
+      channels: channels,
+      waveformPeaks: waveformPeaks
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      durationMs,
+      sampleRate,
+      channels,
+      waveformPeaks,
+    ]
+  }
+  static func == (lhs: AudioAnalysisResult, rhs: AudioAnalysisResult) -> Bool {
+    return deepEqualsTransportApi(lhs.toList(), rhs.toList())  }
+  func hash(into hasher: inout Hasher) {
+    deepHashTransportApi(value: toList(), hasher: &hasher)
+  }
+}
+
+/// Request parameters for native audio splicing, fades, gain, and re-encoding.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct AudioRenderSegmentRequest: Hashable {
+  var inputPath: String
+  var outputPath: String
+  var startMs: Int64
+  var endMs: Int64
+  var fadeInMs: Int64
+  var fadeOutMs: Int64
+  var gainDb: Double
+  /// `'m4a'` or `'wav'`.
+  var outputFormat: String
+  var bitrateKbps: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> AudioRenderSegmentRequest? {
+    let inputPath = pigeonVar_list[0] as! String
+    let outputPath = pigeonVar_list[1] as! String
+    let startMs = pigeonVar_list[2] as! Int64
+    let endMs = pigeonVar_list[3] as! Int64
+    let fadeInMs = pigeonVar_list[4] as! Int64
+    let fadeOutMs = pigeonVar_list[5] as! Int64
+    let gainDb = pigeonVar_list[6] as! Double
+    let outputFormat = pigeonVar_list[7] as! String
+    let bitrateKbps = pigeonVar_list[8] as! Int64
+
+    return AudioRenderSegmentRequest(
+      inputPath: inputPath,
+      outputPath: outputPath,
+      startMs: startMs,
+      endMs: endMs,
+      fadeInMs: fadeInMs,
+      fadeOutMs: fadeOutMs,
+      gainDb: gainDb,
+      outputFormat: outputFormat,
+      bitrateKbps: bitrateKbps
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      inputPath,
+      outputPath,
+      startMs,
+      endMs,
+      fadeInMs,
+      fadeOutMs,
+      gainDb,
+      outputFormat,
+      bitrateKbps,
+    ]
+  }
+  static func == (lhs: AudioRenderSegmentRequest, rhs: AudioRenderSegmentRequest) -> Bool {
+    return deepEqualsTransportApi(lhs.toList(), rhs.toList())  }
+  func hash(into hasher: inout Hasher) {
+    deepHashTransportApi(value: toList(), hasher: &hasher)
+  }
+}
+
+/// Output metadata returned by [TransportHostApi.renderAudioSegment].
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct AudioRenderResult: Hashable {
+  var outputPath: String
+  var durationMs: Int64
+  var fileSizeBytes: Int64
+  var mimeType: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> AudioRenderResult? {
+    let outputPath = pigeonVar_list[0] as! String
+    let durationMs = pigeonVar_list[1] as! Int64
+    let fileSizeBytes = pigeonVar_list[2] as! Int64
+    let mimeType = pigeonVar_list[3] as! String
+
+    return AudioRenderResult(
+      outputPath: outputPath,
+      durationMs: durationMs,
+      fileSizeBytes: fileSizeBytes,
+      mimeType: mimeType
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      outputPath,
+      durationMs,
+      fileSizeBytes,
+      mimeType,
+    ]
+  }
+  static func == (lhs: AudioRenderResult, rhs: AudioRenderResult) -> Bool {
+    return deepEqualsTransportApi(lhs.toList(), rhs.toList())  }
+  func hash(into hasher: inout Hasher) {
+    deepHashTransportApi(value: toList(), hasher: &hasher)
+  }
+}
+
 private class TransportApiPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -506,6 +645,12 @@ private class TransportApiPigeonCodecReader: FlutterStandardReader {
       return HotspotCredentials.fromList(self.readValue() as! [Any?])
     case 136:
       return DiscoveredPeer.fromList(self.readValue() as! [Any?])
+    case 137:
+      return AudioAnalysisResult.fromList(self.readValue() as! [Any?])
+    case 138:
+      return AudioRenderSegmentRequest.fromList(self.readValue() as! [Any?])
+    case 139:
+      return AudioRenderResult.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -537,6 +682,15 @@ private class TransportApiPigeonCodecWriter: FlutterStandardWriter {
       super.writeValue(value.toList())
     } else if let value = value as? DiscoveredPeer {
       super.writeByte(136)
+      super.writeValue(value.toList())
+    } else if let value = value as? AudioAnalysisResult {
+      super.writeByte(137)
+      super.writeValue(value.toList())
+    } else if let value = value as? AudioRenderSegmentRequest {
+      super.writeByte(138)
+      super.writeValue(value.toList())
+    } else if let value = value as? AudioRenderResult {
+      super.writeByte(139)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -594,6 +748,13 @@ protocol TransportHostApi {
   /// Returns free storage bytes available on the filesystem containing [path],
   /// or -1 if unavailable.
   func getAvailableStorageBytes(path: String, completion: @escaping (Result<Int64, Error>) -> Void)
+  /// Analyzes any local audio file (MP3/M4A/AAC/FLAC/WAV/OGG) using native codecs
+  /// and returns duration + [bucketCount] normalized waveform peak buckets.
+  func analyzeAudioFile(filePath: String, bucketCount: Int64, completion: @escaping (Result<AudioAnalysisResult, Error>) -> Void)
+  /// Splices, applies dB gain + cosine fades, and exports to `.m4a` (AAC) or `.wav`.
+  func renderAudioSegment(request: AudioRenderSegmentRequest, completion: @escaping (Result<AudioRenderResult, Error>) -> Void)
+  /// Drains any external audio files shared to BurnDrop via OS Share Sheet / Open-In.
+  func consumePendingSharedFiles(completion: @escaping (Result<[String], Error>) -> Void)
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -960,6 +1121,60 @@ class TransportHostApiSetup {
     } else {
       getAvailableStorageBytesChannel.setMessageHandler(nil)
     }
+    /// Analyzes any local audio file (MP3/M4A/AAC/FLAC/WAV/OGG) using native codecs
+    /// and returns duration + [bucketCount] normalized waveform peak buckets.
+    let analyzeAudioFileChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.burn_transport.TransportHostApi.analyzeAudioFile\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      analyzeAudioFileChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let filePathArg = args[0] as! String
+        let bucketCountArg = args[1] as! Int64
+        api.analyzeAudioFile(filePath: filePathArg, bucketCount: bucketCountArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      analyzeAudioFileChannel.setMessageHandler(nil)
+    }
+    /// Splices, applies dB gain + cosine fades, and exports to `.m4a` (AAC) or `.wav`.
+    let renderAudioSegmentChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.burn_transport.TransportHostApi.renderAudioSegment\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      renderAudioSegmentChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let requestArg = args[0] as! AudioRenderSegmentRequest
+        api.renderAudioSegment(request: requestArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      renderAudioSegmentChannel.setMessageHandler(nil)
+    }
+    /// Drains any external audio files shared to BurnDrop via OS Share Sheet / Open-In.
+    let consumePendingSharedFilesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.burn_transport.TransportHostApi.consumePendingSharedFiles\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      consumePendingSharedFilesChannel.setMessageHandler { _, reply in
+        api.consumePendingSharedFiles { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      consumePendingSharedFilesChannel.setMessageHandler(nil)
+    }
   }
 }
 /// Native Kotlin (Android) & Swift (iOS) -> Dart callback API
@@ -979,6 +1194,8 @@ protocol TransportFlutterApiProtocol {
   func onP2pChannelClosed(channelId channelIdArg: String, reason reasonArg: String?, completion: @escaping (Result<Void, PigeonError>) -> Void)
   func onLinkStateChanged(state stateArg: String, detail detailArg: String?, completion: @escaping (Result<Void, PigeonError>) -> Void)
   func onNativeError(code codeArg: String, message messageArg: String, completion: @escaping (Result<Void, PigeonError>) -> Void)
+  /// Fired when external audio files are received via OS Share Sheet / Open-In while running.
+  func onSharedFilesReceived(filePaths filePathsArg: [String], completion: @escaping (Result<Void, PigeonError>) -> Void)
 }
 class TransportFlutterApi: TransportFlutterApiProtocol {
   private let binaryMessenger: FlutterBinaryMessenger
@@ -1158,6 +1375,25 @@ class TransportFlutterApi: TransportFlutterApiProtocol {
     let channelName: String = "dev.flutter.pigeon.burn_transport.TransportFlutterApi.onNativeError\(messageChannelSuffix)"
     let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
     channel.sendMessage([codeArg, messageArg] as [Any?]) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
+    }
+  }
+  /// Fired when external audio files are received via OS Share Sheet / Open-In while running.
+  func onSharedFilesReceived(filePaths filePathsArg: [String], completion: @escaping (Result<Void, PigeonError>) -> Void) {
+    let channelName: String = "dev.flutter.pigeon.burn_transport.TransportFlutterApi.onSharedFilesReceived\(messageChannelSuffix)"
+    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage([filePathsArg] as [Any?]) { response in
       guard let listResponse = response as? [Any?] else {
         completion(.failure(createConnectionError(withChannelName: channelName)))
         return

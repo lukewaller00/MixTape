@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:drift/drift.dart';
 import 'package:meta/meta.dart';
 import 'package:uuid/uuid.dart';
@@ -411,7 +414,9 @@ class DriftLibraryRepository implements LibraryRepository {
 
         final sourceType = commit.isBurnedCd
             ? AlbumSourceType.burnedCd
-            : AlbumSourceType.imported;
+            : (commit.isCustom
+                ? AlbumSourceType.custom
+                : AlbumSourceType.imported);
         final burnedAtMs = commit.isBurnedCd
             ? (commit.burnedAt?.toUtc().millisecondsSinceEpoch ?? nowMs)
             : null;
@@ -585,6 +590,340 @@ class DriftLibraryRepository implements LibraryRepository {
   @override
   Future<void> rebuildSortKeys({required bool ignoreLeadingThe}) async {
     await _settings.setIgnoreLeadingThe(ignoreLeadingThe);
+  }
+
+  @override
+  Future<AlbumDetail> updateAlbumMetadata(AlbumMetadataUpdate update) async {
+    final existing = await getAlbum(update.albumId);
+    if (existing == null) {
+      throw StateError('Album not found: ${update.albumId}');
+    }
+
+    final trimmedTitle = update.title.trim();
+    if (trimmedTitle.isEmpty) {
+      throw ArgumentError.value(update.title, 'title', 'must not be empty');
+    }
+    final displayArtistName = update.artistName.trim().isEmpty
+        ? kUnknownArtistName
+        : update.artistName.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+    final settings = await _settings.load();
+    final canonicalName = computeArtistCanonicalName(displayArtistName);
+    final sortKey = computeArtistSortKey(
+      displayArtistName,
+      ignoreLeadingThe: settings.ignoreLeadingThe,
+    );
+    final nowMs = _nowUtcMs();
+    final nextYear = update.clearReleaseYear ? null : update.releaseYear;
+
+    // Handle cover replacement/clear on disk first so DB keeps consistent path.
+    var nextCoverPath = existing.album.coverPath;
+    if (update.clearCover) {
+      await _storage.clearAlbumCover(existing.album.id, existing.album.coverPath);
+      nextCoverPath = null;
+    } else if (update.newCoverSourcePath != null &&
+        update.newCoverSourcePath!.trim().isNotEmpty) {
+      nextCoverPath = await _storage.replaceAlbumCover(
+        existing.album.id,
+        File(update.newCoverSourcePath!),
+      );
+    }
+
+    // Best-effort sync of album tags into audio files on disk + re-hash.
+    final updatedTracks = <({String id, int fileSizeBytes, String sha256})>[];
+    for (final track in existing.tracks) {
+      final trackFile = _storage.resolveLibraryFile(track.filePath);
+      if (await trackFile.exists()) {
+        _bestEffortWriteTrackTags(
+          trackFile,
+          title: track.title,
+          artist: displayArtistName,
+          album: trimmedTitle,
+          year: nextYear,
+          trackNumber: track.trackNumber,
+          discNumber: track.discNumber,
+        );
+        final stats = await LibraryStorage.measureAndHashFile(trackFile);
+        updatedTracks.add((
+          id: track.id,
+          fileSizeBytes: stats.fileSizeBytes,
+          sha256: stats.sha256,
+        ));
+      } else {
+        updatedTracks.add((
+          id: track.id,
+          fileSizeBytes: track.fileSizeBytes,
+          sha256: track.sha256,
+        ));
+      }
+    }
+
+    final newTotalBytes =
+        updatedTracks.fold<int>(0, (sum, t) => sum + t.fileSizeBytes);
+    final newFingerprint = computeContentFingerprint(
+      updatedTracks.map((t) => (sha256: t.sha256, fileSizeBytes: t.fileSizeBytes)),
+    );
+
+    await _db.transaction(() async {
+      final existingArtist = await (_db.select(_db.artists)
+            ..where((t) => t.canonicalName.equals(canonicalName)))
+          .getSingleOrNull();
+
+      final String targetArtistId;
+      if (existingArtist != null) {
+        targetArtistId = existingArtist.id;
+        // Preserve user's exact casing update if renaming within same canonical artist.
+        if (existingArtist.name != displayArtistName ||
+            existingArtist.sortKey != sortKey) {
+          await (_db.update(_db.artists)
+                ..where((t) => t.id.equals(targetArtistId)))
+              .write(
+            ArtistsCompanion(
+              name: Value(displayArtistName),
+              sortKey: Value(sortKey),
+            ),
+          );
+        }
+      } else {
+        targetArtistId = _uuid.v4();
+        await _db.into(_db.artists).insert(
+              ArtistsCompanion.insert(
+                id: targetArtistId,
+                name: displayArtistName,
+                canonicalName: canonicalName,
+                sortKey: sortKey,
+                createdAt: nowMs,
+              ),
+            );
+      }
+
+      await (_db.update(_db.albums)..where((a) => a.id.equals(update.albumId)))
+          .write(
+        AlbumsCompanion(
+          artistId: Value(targetArtistId),
+          title: Value(trimmedTitle),
+          releaseYear: Value(nextYear),
+          coverPath: Value(nextCoverPath),
+          contentFingerprint: Value(newFingerprint),
+          totalBytes: Value(newTotalBytes),
+        ),
+      );
+
+      for (final ut in updatedTracks) {
+        await (_db.update(_db.tracks)..where((t) => t.id.equals(ut.id))).write(
+          TracksCompanion(
+            fileSizeBytes: Value(ut.fileSizeBytes),
+            sha256: Value(ut.sha256),
+          ),
+        );
+      }
+
+      if (existing.album.artistId != targetArtistId) {
+        await _deleteArtistIfOrphaned(existing.album.artistId);
+      }
+    });
+
+    return (await getAlbum(update.albumId))!;
+  }
+
+  @override
+  Future<AlbumDetail> updateTrackMetadata(TrackMetadataUpdate update) async {
+    final trackRow = await (_db.select(_db.tracks)
+          ..where((t) => t.id.equals(update.trackId)))
+        .getSingleOrNull();
+    if (trackRow == null) {
+      throw StateError('Track not found: ${update.trackId}');
+    }
+    final detail = await getAlbum(trackRow.albumId);
+    if (detail == null) {
+      throw StateError('Parent album not found: ${trackRow.albumId}');
+    }
+
+    final trimmedTitle = update.title.trim();
+    if (trimmedTitle.isEmpty) {
+      throw ArgumentError.value(update.title, 'title', 'must not be empty');
+    }
+    final discNo = update.discNumber < 1 ? 1 : update.discNumber;
+    final trackNo = update.trackNumber < 1 ? 1 : update.trackNumber;
+
+    var nextRelativePath = trackRow.filePath;
+    var nextSize = trackRow.fileSizeBytes;
+    var nextSha = trackRow.sha256;
+
+    if (update.newFileName != null && update.newFileName!.trim().isNotEmpty) {
+      final renamed = await _storage.renameTrackFile(
+        albumId: detail.album.id,
+        currentRelativePath: trackRow.filePath,
+        requestedFileName: update.newFileName!,
+      );
+      nextRelativePath = renamed.relativePath;
+      nextSize = renamed.fileSizeBytes;
+      nextSha = renamed.sha256;
+    }
+
+    final trackFile = _storage.resolveLibraryFile(nextRelativePath);
+    if (await trackFile.exists()) {
+      _bestEffortWriteTrackTags(
+        trackFile,
+        title: trimmedTitle,
+        artist: detail.artist.name,
+        album: detail.album.title,
+        year: detail.album.releaseYear,
+        trackNumber: trackNo,
+        discNumber: discNo,
+      );
+      final stats = await LibraryStorage.measureAndHashFile(trackFile);
+      nextSize = stats.fileSizeBytes;
+      nextSha = stats.sha256;
+    }
+
+    await _db.transaction(() async {
+      await (_db.update(_db.tracks)..where((t) => t.id.equals(update.trackId)))
+          .write(
+        TracksCompanion(
+          title: Value(trimmedTitle),
+          discNumber: Value(discNo),
+          trackNumber: Value(trackNo),
+          filePath: Value(nextRelativePath),
+          fileSizeBytes: Value(nextSize),
+          sha256: Value(nextSha),
+        ),
+      );
+      await _recomputeAlbumStatsInTxn(detail.album.id);
+    });
+
+    return (await getAlbum(detail.album.id))!;
+  }
+
+  @override
+  Future<AlbumDetail> reorderAlbumTracks(
+    String albumId,
+    List<String> orderedTrackIds,
+  ) async {
+    final detail = await getAlbum(albumId);
+    if (detail == null) {
+      throw StateError('Album not found: $albumId');
+    }
+    await _db.transaction(() async {
+      var pos = 1;
+      for (final trackId in orderedTrackIds) {
+        await (_db.update(_db.tracks)
+              ..where((t) => t.id.equals(trackId) & t.albumId.equals(albumId)))
+            .write(TracksCompanion(trackNumber: Value(pos++)));
+      }
+      await _recomputeAlbumStatsInTxn(albumId);
+    });
+    return (await getAlbum(albumId))!;
+  }
+
+  @override
+  Future<void> deleteTrack(String trackId) async {
+    final trackRow = await (_db.select(_db.tracks)
+          ..where((t) => t.id.equals(trackId)))
+        .getSingleOrNull();
+    if (trackRow == null) return;
+
+    final siblingCountExp = _db.tracks.id.count();
+    final countRow = await (_db.selectOnly(_db.tracks)
+          ..addColumns([siblingCountExp])
+          ..where(_db.tracks.albumId.equals(trackRow.albumId)))
+        .getSingle();
+    final totalTracks = countRow.read(siblingCountExp) ?? 0;
+
+    if (totalTracks <= 1) {
+      await deleteAlbum(trackRow.albumId);
+      return;
+    }
+
+    await _db.transaction(() async {
+      await (_db.delete(_db.tracks)..where((t) => t.id.equals(trackId))).go();
+      await _recomputeAlbumStatsInTxn(trackRow.albumId);
+    });
+    await _storage.deleteLibraryFile(trackRow.filePath);
+  }
+
+  @override
+  Future<List<AlbumDetail>> listAllAlbumDetails() async {
+    final rows = await _db.customSelect(
+      '''
+      SELECT
+        al.id,
+        al.artist_id,
+        a.name AS artist_name,
+        a.sort_key AS artist_sort_key,
+        a.created_at AS artist_created_at,
+        al.title,
+        al.release_year,
+        al.cover_path,
+        al.source_type,
+        al.burned_from_name,
+        al.burned_at,
+        al.content_fingerprint,
+        al.total_bytes,
+        al.is_sample,
+        al.created_at,
+        (SELECT COUNT(*) FROM albums al2 WHERE al2.artist_id = a.id) AS artist_album_count,
+        (SELECT COUNT(*) FROM tracks t2 WHERE t2.album_id = al.id) AS track_count
+      FROM albums al
+      INNER JOIN artists a ON a.id = al.artist_id
+      ORDER BY
+        CASE WHEN a.sort_key GLOB '[a-z]*' THEN 0 ELSE 1 END ASC,
+        a.sort_key ASC,
+        LOWER(a.name) ASC,
+        COALESCE(al.release_year, 9999) ASC,
+        LOWER(al.title) ASC
+      ''',
+    ).get();
+    final details = <AlbumDetail>[];
+    for (final row in rows) {
+      details.add(await _buildAlbumDetail(row));
+    }
+    return details;
+  }
+
+  Future<void> _recomputeAlbumStatsInTxn(String albumId) async {
+    final tracks = await (_db.select(_db.tracks)
+          ..where((t) => t.albumId.equals(albumId)))
+        .get();
+    final totalBytes = tracks.fold<int>(0, (sum, t) => sum + t.fileSizeBytes);
+    final fp = computeContentFingerprint(
+      tracks.map((t) => (sha256: t.sha256, fileSizeBytes: t.fileSizeBytes)),
+    );
+    await (_db.update(_db.albums)..where((a) => a.id.equals(albumId))).write(
+      AlbumsCompanion(
+        totalBytes: Value(totalBytes),
+        contentFingerprint: Value(fp),
+      ),
+    );
+  }
+
+  static void _bestEffortWriteTrackTags(
+    File trackFile, {
+    required String title,
+    required String artist,
+    required String album,
+    int? year,
+    int? trackNumber,
+    int? discNumber,
+  }) {
+    try {
+      updateMetadata(trackFile, (metadata) {
+        metadata.setTitle(title);
+        metadata.setArtist(artist);
+        metadata.setAlbum(album);
+        if (year != null && year > 0) {
+          metadata.setYear(DateTime(year));
+        }
+        if (trackNumber != null && trackNumber > 0) {
+          metadata.setTrackNumber(trackNumber);
+        }
+        if (discNumber != null && discNumber > 0) {
+          metadata.setCD(discNumber, null);
+        }
+      });
+    } catch (_) {
+      // WAV or tag-less containers may throw; DB & filename updates remain valid.
+    }
   }
 
   @override
@@ -847,6 +1186,323 @@ class DriftTransferSessionRepository implements TransferSessionRepository {
         updatedAt: _fromUtcMs(row.updatedAt),
         expiresAt: _fromUtcMs(row.expiresAt),
       );
+}
+
+/// Drift-backed implementation of [PlaylistRepository] (`playlists` + `playlist_tracks`).
+class DriftPlaylistRepository implements PlaylistRepository {
+  DriftPlaylistRepository(this._db);
+
+  final AppDatabase _db;
+
+  @override
+  Stream<List<Playlist>> watchPlaylists() {
+    final query = _db.customSelect(
+      '''
+      SELECT
+        p.id,
+        p.name,
+        p.description,
+        p.cover_path,
+        p.created_at,
+        p.updated_at,
+        COUNT(pt.id) AS track_count,
+        (
+          SELECT al.cover_path
+          FROM playlist_tracks pt2
+          INNER JOIN tracks t2 ON t2.id = pt2.track_id
+          INNER JOIN albums al ON al.id = t2.album_id
+          WHERE pt2.playlist_id = p.id AND al.cover_path IS NOT NULL
+          ORDER BY pt2.position ASC
+          LIMIT 1
+        ) AS first_cover_path
+      FROM playlists p
+      LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
+      GROUP BY p.id
+      ORDER BY p.updated_at DESC, LOWER(p.name) ASC
+      ''',
+      readsFrom: {_db.playlists, _db.playlistTracks, _db.tracks, _db.albums},
+    );
+    return query.watch().map((rows) => rows.map(_mapPlaylistRow).toList());
+  }
+
+  @override
+  Stream<PlaylistDetail?> watchPlaylist(String playlistId) {
+    final query = _db.customSelect(
+      '''
+      SELECT
+        p.id,
+        p.name,
+        p.description,
+        p.cover_path,
+        p.created_at,
+        p.updated_at,
+        COUNT(pt.id) AS track_count,
+        (
+          SELECT al.cover_path
+          FROM playlist_tracks pt2
+          INNER JOIN tracks t2 ON t2.id = pt2.track_id
+          INNER JOIN albums al ON al.id = t2.album_id
+          WHERE pt2.playlist_id = p.id AND al.cover_path IS NOT NULL
+          ORDER BY pt2.position ASC
+          LIMIT 1
+        ) AS first_cover_path
+      FROM playlists p
+      LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
+      WHERE p.id = ?
+      GROUP BY p.id
+      ''',
+      variables: [Variable.withString(playlistId)],
+      readsFrom: {
+        _db.playlists,
+        _db.playlistTracks,
+        _db.tracks,
+        _db.albums,
+        _db.artists,
+      },
+    );
+    return query.watchSingleOrNull().asyncMap((row) async {
+      if (row == null) return null;
+      return _buildPlaylistDetail(row);
+    });
+  }
+
+  @override
+  Future<PlaylistDetail?> getPlaylist(String playlistId) async {
+    final row = await _db.customSelect(
+      '''
+      SELECT
+        p.id,
+        p.name,
+        p.description,
+        p.cover_path,
+        p.created_at,
+        p.updated_at,
+        COUNT(pt.id) AS track_count,
+        (
+          SELECT al.cover_path
+          FROM playlist_tracks pt2
+          INNER JOIN tracks t2 ON t2.id = pt2.track_id
+          INNER JOIN albums al ON al.id = t2.album_id
+          WHERE pt2.playlist_id = p.id AND al.cover_path IS NOT NULL
+          ORDER BY pt2.position ASC
+          LIMIT 1
+        ) AS first_cover_path
+      FROM playlists p
+      LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
+      WHERE p.id = ?
+      GROUP BY p.id
+      ''',
+      variables: [Variable.withString(playlistId)],
+    ).getSingleOrNull();
+    if (row == null) return null;
+    return _buildPlaylistDetail(row);
+  }
+
+  @override
+  Future<Playlist> createPlaylist({
+    required String name,
+    String? description,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'must not be empty');
+    }
+    final id = _uuid.v4();
+    final nowMs = _nowUtcMs();
+    final desc = description?.trim();
+    await _db.into(_db.playlists).insert(
+          PlaylistsCompanion.insert(
+            id: id,
+            name: trimmed,
+            description: Value(desc == null || desc.isEmpty ? null : desc),
+            createdAt: nowMs,
+            updatedAt: nowMs,
+          ),
+        );
+    return Playlist(
+      id: id,
+      name: trimmed,
+      description: desc == null || desc.isEmpty ? null : desc,
+      createdAt: _fromUtcMs(nowMs),
+      updatedAt: _fromUtcMs(nowMs),
+    );
+  }
+
+  @override
+  Future<Playlist> updatePlaylist(
+    String playlistId, {
+    required String name,
+    String? description,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'must not be empty');
+    }
+    final nowMs = _nowUtcMs();
+    final desc = description?.trim();
+    await (_db.update(_db.playlists)..where((p) => p.id.equals(playlistId)))
+        .write(
+      PlaylistsCompanion(
+        name: Value(trimmed),
+        description: Value(desc == null || desc.isEmpty ? null : desc),
+        updatedAt: Value(nowMs),
+      ),
+    );
+    return (await getPlaylist(playlistId))!.playlist;
+  }
+
+  @override
+  Future<void> deletePlaylist(String playlistId) async {
+    await (_db.delete(_db.playlists)..where((p) => p.id.equals(playlistId)))
+        .go();
+  }
+
+  @override
+  Future<void> addTracksToPlaylist(
+    String playlistId,
+    List<String> trackIds,
+  ) async {
+    if (trackIds.isEmpty) return;
+    final nowMs = _nowUtcMs();
+    await _db.transaction(() async {
+      final maxRow = await _db.customSelect(
+        'SELECT COALESCE(MAX(position), -1) AS max_pos FROM playlist_tracks WHERE playlist_id = ?',
+        variables: [Variable.withString(playlistId)],
+      ).getSingle();
+      var nextPos = maxRow.read<int>('max_pos') + 1;
+
+      await _db.batch((batch) {
+        for (final trackId in trackIds) {
+          batch.insert(
+            _db.playlistTracks,
+            PlaylistTracksCompanion.insert(
+              id: _uuid.v4(),
+              playlistId: playlistId,
+              trackId: trackId,
+              position: nextPos++,
+              addedAt: nowMs,
+            ),
+          );
+        }
+      });
+
+      await (_db.update(_db.playlists)..where((p) => p.id.equals(playlistId)))
+          .write(PlaylistsCompanion(updatedAt: Value(nowMs)));
+    });
+  }
+
+  @override
+  Future<void> removeTrackFromPlaylist(String entryId) async {
+    final row = await (_db.select(_db.playlistTracks)
+          ..where((pt) => pt.id.equals(entryId)))
+        .getSingleOrNull();
+    if (row == null) return;
+    final nowMs = _nowUtcMs();
+    await _db.transaction(() async {
+      await (_db.delete(_db.playlistTracks)
+            ..where((pt) => pt.id.equals(entryId)))
+          .go();
+      await (_db.update(_db.playlists)
+            ..where((p) => p.id.equals(row.playlistId)))
+          .write(PlaylistsCompanion(updatedAt: Value(nowMs)));
+    });
+  }
+
+  @override
+  Future<void> reorderPlaylistTracks(
+    String playlistId,
+    List<String> orderedEntryIds,
+  ) async {
+    final nowMs = _nowUtcMs();
+    await _db.transaction(() async {
+      var pos = 0;
+      for (final entryId in orderedEntryIds) {
+        await (_db.update(_db.playlistTracks)
+              ..where(
+                (pt) =>
+                    pt.id.equals(entryId) & pt.playlistId.equals(playlistId),
+              ))
+            .write(PlaylistTracksCompanion(position: Value(pos++)));
+      }
+      await (_db.update(_db.playlists)..where((p) => p.id.equals(playlistId)))
+          .write(PlaylistsCompanion(updatedAt: Value(nowMs)));
+    });
+  }
+
+  Future<PlaylistDetail> _buildPlaylistDetail(QueryRow row) async {
+    final playlist = _mapPlaylistRow(row);
+    final entryRows = await _db.customSelect(
+      '''
+      SELECT
+        pt.id AS entry_id,
+        pt.playlist_id,
+        pt.position,
+        pt.added_at,
+        t.id AS track_id,
+        t.album_id,
+        t.disc_number,
+        t.track_number,
+        t.title AS track_title,
+        t.duration_ms,
+        t.file_path,
+        t.mime_type,
+        t.file_size_bytes,
+        t.sha256,
+        al.title AS album_title,
+        al.cover_path AS album_cover_path,
+        ar.name AS artist_name
+      FROM playlist_tracks pt
+      INNER JOIN tracks t ON t.id = pt.track_id
+      INNER JOIN albums al ON al.id = t.album_id
+      INNER JOIN artists ar ON ar.id = al.artist_id
+      WHERE pt.playlist_id = ?
+      ORDER BY pt.position ASC, pt.added_at ASC
+      ''',
+      variables: [Variable.withString(playlist.id)],
+    ).get();
+
+    final entries = entryRows
+        .map(
+          (r) => PlaylistTrackEntry(
+            entryId: r.read<String>('entry_id'),
+            playlistId: r.read<String>('playlist_id'),
+            position: r.read<int>('position'),
+            addedAt: _fromUtcMs(r.read<int>('added_at')),
+            albumTitle: r.read<String>('album_title'),
+            artistName: r.read<String>('artist_name'),
+            coverPath: r.readNullable<String>('album_cover_path'),
+            track: Track(
+              id: r.read<String>('track_id'),
+              albumId: r.read<String>('album_id'),
+              discNumber: r.read<int>('disc_number'),
+              trackNumber: r.read<int>('track_number'),
+              title: r.read<String>('track_title'),
+              durationMs: r.read<int>('duration_ms'),
+              filePath: r.read<String>('file_path'),
+              mimeType: r.read<String>('mime_type'),
+              fileSizeBytes: r.read<int>('file_size_bytes'),
+              sha256: r.read<String>('sha256'),
+            ),
+          ),
+        )
+        .toList(growable: false);
+
+    return PlaylistDetail(playlist: playlist, entries: entries);
+  }
+
+  Playlist _mapPlaylistRow(QueryRow row) {
+    final explicitCover = row.readNullable<String>('cover_path');
+    final firstCover = row.readNullable<String>('first_cover_path');
+    return Playlist(
+      id: row.read<String>('id'),
+      name: row.read<String>('name'),
+      description: row.readNullable<String>('description'),
+      coverPath: explicitCover ?? firstCover,
+      trackCount: row.read<int>('track_count'),
+      createdAt: _fromUtcMs(row.read<int>('created_at')),
+      updatedAt: _fromUtcMs(row.read<int>('updated_at')),
+    );
+  }
 }
 
 /// Runs startup GC across SQLite expired sessions + `incoming/` + `library/`.

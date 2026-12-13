@@ -241,6 +241,93 @@ class InMemoryLibraryRepository implements LibraryRepository {
   }
 
   @override
+  Future<AlbumDetail> updateAlbumMetadata(AlbumMetadataUpdate update) async {
+    final idx = _albums.indexWhere((d) => d.album.id == update.albumId);
+    if (idx < 0) throw StateError('Album not found');
+    final cur = _albums[idx];
+    final nextArtist = Artist(
+      id: cur.artist.id,
+      name: update.artistName,
+      sortKey: computeArtistSortKey(
+        update.artistName,
+        ignoreLeadingThe: ignoreLeadingThe,
+      ),
+      createdAt: cur.artist.createdAt,
+      albumCount: cur.artist.albumCount,
+    );
+    final nextAlbum = Album(
+      id: cur.album.id,
+      artistId: nextArtist.id,
+      artistName: nextArtist.name,
+      title: update.title,
+      releaseYear: update.clearReleaseYear ? null : update.releaseYear,
+      coverPath: update.clearCover ? null : cur.album.coverPath,
+      sourceType: cur.album.sourceType,
+      burnedFromName: cur.album.burnedFromName,
+      burnedAt: cur.album.burnedAt,
+      contentFingerprint: cur.album.contentFingerprint,
+      totalBytes: cur.album.totalBytes,
+      isSample: cur.album.isSample,
+      createdAt: cur.album.createdAt,
+      trackCount: cur.album.trackCount,
+    );
+    final next = AlbumDetail(album: nextAlbum, artist: nextArtist, tracks: cur.tracks);
+    _albums[idx] = next;
+    _ctrl.add(null);
+    return next;
+  }
+
+  @override
+  Future<AlbumDetail> updateTrackMetadata(TrackMetadataUpdate update) async {
+    for (var i = 0; i < _albums.length; i++) {
+      final d = _albums[i];
+      final tIdx = d.tracks.indexWhere((t) => t.id == update.trackId);
+      if (tIdx >= 0) {
+        final updatedTracks = List<Track>.from(d.tracks);
+        final old = updatedTracks[tIdx];
+        updatedTracks[tIdx] = Track(
+          id: old.id,
+          albumId: old.albumId,
+          discNumber: update.discNumber,
+          trackNumber: update.trackNumber,
+          title: update.title,
+          durationMs: old.durationMs,
+          filePath: update.newFileName ?? old.filePath,
+          mimeType: old.mimeType,
+          fileSizeBytes: old.fileSizeBytes,
+          sha256: old.sha256,
+        );
+        final next = AlbumDetail(
+          album: d.album,
+          artist: d.artist,
+          tracks: updatedTracks,
+        );
+        _albums[i] = next;
+        _ctrl.add(null);
+        return next;
+      }
+    }
+    throw StateError('Track not found');
+  }
+
+  @override
+  Future<AlbumDetail> reorderAlbumTracks(
+    String albumId,
+    List<String> orderedTrackIds,
+  ) async {
+    final d = await getAlbum(albumId);
+    if (d == null) throw StateError('Album not found');
+    return d;
+  }
+
+  @override
+  Future<void> deleteTrack(String trackId) async {}
+
+  @override
+  Future<List<AlbumDetail>> listAllAlbumDetails() async =>
+      List<AlbumDetail>.unmodifiable(_albums);
+
+  @override
   Stream<int> watchAlbumCount() async* {
     yield _albums.length;
     await for (final _ in _ctrl.stream) {

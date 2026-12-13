@@ -501,6 +501,204 @@ class DiscoveredPeer {
 ;
 }
 
+/// Audio waveform & duration metadata returned by [TransportHostApi.analyzeAudioFile].
+class AudioAnalysisResult {
+  AudioAnalysisResult({
+    required this.durationMs,
+    required this.sampleRate,
+    required this.channels,
+    required this.waveformPeaks,
+  });
+
+  int durationMs;
+
+  int sampleRate;
+
+  int channels;
+
+  /// Normalized peak values in `[0.0, 1.0]`.
+  List<double> waveformPeaks;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      durationMs,
+      sampleRate,
+      channels,
+      waveformPeaks,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AudioAnalysisResult decode(Object result) {
+    result as List<Object?>;
+    return AudioAnalysisResult(
+      durationMs: result[0]! as int,
+      sampleRate: result[1]! as int,
+      channels: result[2]! as int,
+      waveformPeaks: (result[3] as List<Object?>?)!.cast<double>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AudioAnalysisResult || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
+/// Request parameters for native audio splicing, fades, gain, and re-encoding.
+class AudioRenderSegmentRequest {
+  AudioRenderSegmentRequest({
+    required this.inputPath,
+    required this.outputPath,
+    required this.startMs,
+    required this.endMs,
+    required this.fadeInMs,
+    required this.fadeOutMs,
+    required this.gainDb,
+    required this.outputFormat,
+    required this.bitrateKbps,
+  });
+
+  String inputPath;
+
+  String outputPath;
+
+  int startMs;
+
+  int endMs;
+
+  int fadeInMs;
+
+  int fadeOutMs;
+
+  double gainDb;
+
+  /// `'m4a'` or `'wav'`.
+  String outputFormat;
+
+  int bitrateKbps;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      inputPath,
+      outputPath,
+      startMs,
+      endMs,
+      fadeInMs,
+      fadeOutMs,
+      gainDb,
+      outputFormat,
+      bitrateKbps,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AudioRenderSegmentRequest decode(Object result) {
+    result as List<Object?>;
+    return AudioRenderSegmentRequest(
+      inputPath: result[0]! as String,
+      outputPath: result[1]! as String,
+      startMs: result[2]! as int,
+      endMs: result[3]! as int,
+      fadeInMs: result[4]! as int,
+      fadeOutMs: result[5]! as int,
+      gainDb: result[6]! as double,
+      outputFormat: result[7]! as String,
+      bitrateKbps: result[8]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AudioRenderSegmentRequest || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
+/// Output metadata returned by [TransportHostApi.renderAudioSegment].
+class AudioRenderResult {
+  AudioRenderResult({
+    required this.outputPath,
+    required this.durationMs,
+    required this.fileSizeBytes,
+    required this.mimeType,
+  });
+
+  String outputPath;
+
+  int durationMs;
+
+  int fileSizeBytes;
+
+  String mimeType;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      outputPath,
+      durationMs,
+      fileSizeBytes,
+      mimeType,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AudioRenderResult decode(Object result) {
+    result as List<Object?>;
+    return AudioRenderResult(
+      outputPath: result[0]! as String,
+      durationMs: result[1]! as int,
+      fileSizeBytes: result[2]! as int,
+      mimeType: result[3]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AudioRenderResult || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -533,6 +731,15 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is DiscoveredPeer) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
+    }    else if (value is AudioAnalysisResult) {
+      buffer.putUint8(137);
+      writeValue(buffer, value.encode());
+    }    else if (value is AudioRenderSegmentRequest) {
+      buffer.putUint8(138);
+      writeValue(buffer, value.encode());
+    }    else if (value is AudioRenderResult) {
+      buffer.putUint8(139);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -560,6 +767,12 @@ class _PigeonCodec extends StandardMessageCodec {
         return HotspotCredentials.decode(readValue(buffer)!);
       case 136: 
         return DiscoveredPeer.decode(readValue(buffer)!);
+      case 137: 
+        return AudioAnalysisResult.decode(readValue(buffer)!);
+      case 138: 
+        return AudioRenderSegmentRequest.decode(readValue(buffer)!);
+      case 139: 
+        return AudioRenderResult.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -1102,6 +1315,94 @@ class TransportHostApi {
       return (pigeonVar_replyList[0] as int?)!;
     }
   }
+
+  /// Analyzes any local audio file (MP3/M4A/AAC/FLAC/WAV/OGG) using native codecs
+  /// and returns duration + [bucketCount] normalized waveform peak buckets.
+  Future<AudioAnalysisResult> analyzeAudioFile(String filePath, int bucketCount) async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.burn_transport.TransportHostApi.analyzeAudioFile$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[filePath, bucketCount]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as AudioAnalysisResult?)!;
+    }
+  }
+
+  /// Splices, applies dB gain + cosine fades, and exports to `.m4a` (AAC) or `.wav`.
+  Future<AudioRenderResult> renderAudioSegment(AudioRenderSegmentRequest request) async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.burn_transport.TransportHostApi.renderAudioSegment$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as AudioRenderResult?)!;
+    }
+  }
+
+  /// Drains any external audio files shared to BurnDrop via OS Share Sheet / Open-In.
+  Future<List<String>> consumePendingSharedFiles() async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.burn_transport.TransportHostApi.consumePendingSharedFiles$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as List<Object?>?)!.cast<String>();
+    }
+  }
 }
 
 /// Native Kotlin (Android) & Swift (iOS) -> Dart callback API
@@ -1130,6 +1431,9 @@ abstract class TransportFlutterApi {
   void onLinkStateChanged(String state, String? detail);
 
   void onNativeError(String code, String message);
+
+  /// Fired when external audio files are received via OS Share Sheet / Open-In while running.
+  void onSharedFilesReceived(List<String> filePaths);
 
   static void setUp(TransportFlutterApi? api, {BinaryMessenger? binaryMessenger, String messageChannelSuffix = '',}) {
     messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
@@ -1398,6 +1702,31 @@ abstract class TransportFlutterApi {
               'Argument for dev.flutter.pigeon.burn_transport.TransportFlutterApi.onNativeError was null, expected non-null String.');
           try {
             api.onNativeError(arg_code!, arg_message!);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.burn_transport.TransportFlutterApi.onSharedFilesReceived$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          assert(message != null,
+          'Argument for dev.flutter.pigeon.burn_transport.TransportFlutterApi.onSharedFilesReceived was null.');
+          final List<Object?> args = (message as List<Object?>?)!;
+          final List<String>? arg_filePaths = (args[0] as List<Object?>?)?.cast<String>();
+          assert(arg_filePaths != null,
+              'Argument for dev.flutter.pigeon.burn_transport.TransportFlutterApi.onSharedFilesReceived was null, expected non-null List<String>.');
+          try {
+            api.onSharedFilesReceived(arg_filePaths!);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

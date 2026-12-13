@@ -286,6 +286,123 @@ class BurnAudioHandler extends BaseAudioHandler
     }
   }
 
+  @override
+  Future<void> playPlaylist(
+    PlaylistDetail detail, {
+    int initialTrackIndex = 0,
+  }) async {
+    if (detail.entries.isEmpty) return;
+
+    final requestId = ++_playRequestId;
+    final safeIndex = initialTrackIndex.clamp(0, detail.entries.length - 1);
+    final tracks = detail.entries.map((e) => e.track).toList(growable: false);
+
+    String? firstCoverPath = detail.playlist.coverPath;
+    if (firstCoverPath == null || firstCoverPath.isEmpty) {
+      for (final entry in detail.entries) {
+        if (entry.coverPath != null && entry.coverPath!.isNotEmpty) {
+          firstCoverPath = entry.coverPath;
+          break;
+        }
+      }
+    }
+
+    final displayAlbum = Album(
+      id: 'playlist:${detail.playlist.id}',
+      artistId: 'playlist',
+      artistName: '${detail.entries.length} ${detail.entries.length == 1 ? 'song' : 'songs'} • Playlist',
+      title: detail.playlist.name,
+      coverPath: firstCoverPath,
+      sourceType: AlbumSourceType.custom,
+      contentFingerprint: 'playlist:${detail.playlist.id}',
+      totalBytes: tracks.fold(0, (sum, t) => sum + t.fileSizeBytes),
+      createdAt: detail.playlist.createdAt,
+      trackCount: tracks.length,
+    );
+
+    _currentAlbum = displayAlbum;
+    _currentQueue = tracks;
+
+    final mediaItems = <MediaItem>[];
+    final sources = <AudioSource>[];
+    for (final entry in detail.entries) {
+      final track = entry.track;
+      final audioFile = storage.resolveLibraryFile(track.filePath);
+      Uri? artUri;
+      if (entry.coverPath != null && entry.coverPath!.isNotEmpty) {
+        try {
+          final coverFile = storage.resolveLibraryFile(entry.coverPath!);
+          if (await coverFile.exists()) {
+            artUri = Uri.file(coverFile.path);
+          }
+        } catch (_) {}
+      }
+      if (_disposed || requestId != _playRequestId) return;
+
+      final item = MediaItem(
+        id: track.id,
+        album: entry.albumTitle,
+        artist: entry.artistName,
+        title: track.title,
+        duration: track.durationMs > 0 ? track.duration : null,
+        artUri: artUri,
+        extras: <String, dynamic>{
+          'playlistId': detail.playlist.id,
+          'albumId': track.albumId,
+          'filePath': audioFile.path,
+          'discNumber': track.discNumber,
+          'trackNumber': track.trackNumber,
+        },
+      );
+      mediaItems.add(item);
+      sources.add(AudioSource.file(audioFile.path, tag: item));
+    }
+
+    queue.add(mediaItems);
+    mediaItem.add(mediaItems[safeIndex]);
+    _emitState(
+      BurnPlaybackState(
+        status: PlaybackStatus.loading,
+        album: displayAlbum,
+        queue: tracks,
+        currentIndex: safeIndex,
+        position: Duration.zero,
+        bufferedPosition: Duration.zero,
+        duration: tracks[safeIndex].duration,
+      ),
+    );
+
+    try {
+      final session = await AudioSession.instance;
+      await session.setActive(true);
+    } catch (_) {}
+    if (_disposed || requestId != _playRequestId) return;
+
+    try {
+      final playlist = ConcatenatingAudioSource(
+        useLazyPreparation: true,
+        children: sources,
+      );
+      await _player.setAudioSource(
+        playlist,
+        initialIndex: safeIndex,
+        initialPosition: Duration.zero,
+      );
+      if (_disposed || requestId != _playRequestId) return;
+      _startPlaybackNonBlocking(requestId);
+    } on PlayerInterruptedException {
+      // Interrupted by a newer call; ignore cleanly.
+    } catch (e) {
+      if (_disposed || requestId != _playRequestId) return;
+      _emitState(
+        currentState.copyWith(
+          status: PlaybackStatus.error,
+          errorMessage: 'Playback failed: $e',
+        ),
+      );
+    }
+  }
+
   void _startPlaybackNonBlocking(int requestId) {
     unawaited(
       _player.play().catchError((Object e) {
@@ -489,6 +606,39 @@ class InMemoryPlaybackController implements PlaybackController {
         position: Duration.zero,
         bufferedPosition: ordered[idx].duration,
         duration: ordered[idx].duration,
+      ),
+    );
+  }
+
+  @override
+  Future<void> playPlaylist(
+    PlaylistDetail detail, {
+    int initialTrackIndex = 0,
+  }) async {
+    if (detail.entries.isEmpty) return;
+    final idx = initialTrackIndex.clamp(0, detail.entries.length - 1);
+    final tracks = detail.entries.map((e) => e.track).toList(growable: false);
+    final displayAlbum = Album(
+      id: 'playlist:${detail.playlist.id}',
+      artistId: 'playlist',
+      artistName: '${detail.entries.length} songs • Playlist',
+      title: detail.playlist.name,
+      coverPath: detail.playlist.coverPath ?? detail.entries.first.coverPath,
+      sourceType: AlbumSourceType.custom,
+      contentFingerprint: 'playlist:${detail.playlist.id}',
+      totalBytes: tracks.fold(0, (sum, t) => sum + t.fileSizeBytes),
+      createdAt: detail.playlist.createdAt,
+      trackCount: tracks.length,
+    );
+    _emit(
+      BurnPlaybackState(
+        status: PlaybackStatus.playing,
+        album: displayAlbum,
+        queue: tracks,
+        currentIndex: idx,
+        position: Duration.zero,
+        bufferedPosition: tracks[idx].duration,
+        duration: tracks[idx].duration,
       ),
     );
   }

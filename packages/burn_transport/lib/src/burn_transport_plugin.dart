@@ -100,6 +100,7 @@ abstract interface class BurnTransportClient {
   Stream<P2pChannelClosedEvent> get p2pChannelClosed;
   Stream<LinkStateEvent> get linkStateChanged;
   Stream<NativeErrorEvent> get nativeErrors;
+  Stream<List<String>> get sharedFilesReceived;
 
   Future<NativeCapabilities> getCapabilities();
   Future<PermissionStatusResult> requestPermissions();
@@ -130,6 +131,11 @@ abstract interface class BurnTransportClient {
   Future<void> stopForegroundTransferService();
   Future<String?> getLocalIpAddress();
   Future<int> getAvailableStorageBytes(String path);
+  Future<AudioAnalysisResult> analyzeAudioFile(String filePath, int bucketCount);
+  Future<AudioRenderResult> renderAudioSegment(
+    AudioRenderSegmentRequest request,
+  );
+  Future<List<String>> consumePendingSharedFiles();
   Future<void> dispose();
 }
 
@@ -162,6 +168,7 @@ class BurnTransportPlugin implements BurnTransportClient, TransportFlutterApi {
   final _p2pClosed = StreamController<P2pChannelClosedEvent>.broadcast();
   final _linkState = StreamController<LinkStateEvent>.broadcast();
   final _nativeError = StreamController<NativeErrorEvent>.broadcast();
+  final _sharedFiles = StreamController<List<String>>.broadcast();
 
   @override
   Stream<DiscoveredPeer> get peerDiscovered => _peerDiscovered.stream;
@@ -192,6 +199,9 @@ class BurnTransportPlugin implements BurnTransportClient, TransportFlutterApi {
 
   @override
   Stream<NativeErrorEvent> get nativeErrors => _nativeError.stream;
+
+  @override
+  Stream<List<String>> get sharedFilesReceived => _sharedFiles.stream;
 
   // --- TransportHostApi forwarding ---
 
@@ -283,6 +293,23 @@ class BurnTransportPlugin implements BurnTransportClient, TransportFlutterApi {
   Future<int> getAvailableStorageBytes(String path) =>
       _hostApi.getAvailableStorageBytes(path);
 
+  @override
+  Future<AudioAnalysisResult> analyzeAudioFile(
+    String filePath,
+    int bucketCount,
+  ) =>
+      _hostApi.analyzeAudioFile(filePath, bucketCount);
+
+  @override
+  Future<AudioRenderResult> renderAudioSegment(
+    AudioRenderSegmentRequest request,
+  ) =>
+      _hostApi.renderAudioSegment(request);
+
+  @override
+  Future<List<String>> consumePendingSharedFiles() =>
+      _hostApi.consumePendingSharedFiles();
+
   // --- TransportFlutterApi callbacks ---
 
   @override
@@ -366,6 +393,13 @@ class BurnTransportPlugin implements BurnTransportClient, TransportFlutterApi {
   }
 
   @override
+  void onSharedFilesReceived(List<String> filePaths) {
+    if (!_disposed) {
+      _sharedFiles.add(filePaths);
+    }
+  }
+
+  @override
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
@@ -384,6 +418,7 @@ class BurnTransportPlugin implements BurnTransportClient, TransportFlutterApi {
       _p2pClosed.close(),
       _linkState.close(),
       _nativeError.close(),
+      _sharedFiles.close(),
     ]);
   }
 }

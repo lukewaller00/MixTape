@@ -43,7 +43,7 @@ class Albums extends Table {
 
   @override
   List<String> get customConstraints => const [
-        "CHECK (source_type IN ('imported', 'burned_cd'))",
+        "CHECK (source_type IN ('imported', 'burned_cd', 'custom'))",
         'CHECK (is_sample IN (0, 1))',
       ];
 }
@@ -126,4 +126,37 @@ class AppSettingsTable extends Table {
 
   @override
   Set<Column> get primaryKey => {key};
+}
+
+/// `playlists` table for cross-album song collections (v1.1).
+@DataClassName('PlaylistRow')
+class Playlists extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get description => text().nullable()();
+  TextColumn get coverPath => text().nullable()();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// `playlist_tracks` ordered join table linking playlists to existing library tracks (v1.1).
+@DataClassName('PlaylistTrackRow')
+@TableIndex(
+  name: 'idx_playlist_tracks_order',
+  columns: {#playlistId, #position},
+)
+class PlaylistTracks extends Table {
+  TextColumn get id => text()();
+  TextColumn get playlistId =>
+      text().references(Playlists, #id, onDelete: KeyAction.cascade)();
+  TextColumn get trackId =>
+      text().references(Tracks, #id, onDelete: KeyAction.cascade)();
+  IntColumn get position => integer()();
+  IntColumn get addedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
 }

@@ -17,6 +17,13 @@ import '../features/library/widgets/library_sheets.dart';
 import '../features/player/domain/playback_state.dart';
 import '../features/player/presentation/mini_player_bar.dart';
 import '../features/player/presentation/now_playing_screen.dart';
+import '../features/playlists/presentation/playlist_detail_view.dart';
+import '../features/playlists/presentation/playlist_track_picker_sheet.dart';
+import '../features/playlists/presentation/playlists_view.dart';
+import '../features/studio/presentation/album_editor_sheet.dart';
+import '../features/studio/presentation/audio_splicer_screen.dart';
+import '../features/studio/presentation/custom_album_creator_screen.dart';
+import '../features/studio/presentation/track_editor_sheet.dart';
 import 'providers.dart';
 
 /// Canonical `go_router` route paths for BurnDrop.
@@ -26,8 +33,13 @@ abstract final class BurnRoutes {
   static const String burnPattern = '/burn/:albumId';
   static const String receive = '/receive';
   static const String nowPlaying = '/player';
+  static const String playlists = '/playlists';
+  static const String playlistDetailPattern = '/playlist/:playlistId';
+  static const String customAlbumCreator = '/studio/custom-album';
+  static const String audioSplicer = '/studio/splicer';
 
   static String albumDetail(String albumId) => '/album/$albumId';
+  static String playlistDetail(String playlistId) => '/playlist/$playlistId';
   static String burn(String albumId, {String? resumeSessionId}) =>
       resumeSessionId != null && resumeSessionId.isNotEmpty
           ? '/burn/$albumId?resume=${Uri.encodeQueryComponent(resumeSessionId)}'
@@ -85,7 +97,41 @@ final routerProvider = Provider<GoRouter>((ref) {
               return _AlbumDetailRouteScreen(albumId: albumId);
             },
           ),
+          GoRoute(
+            path: BurnRoutes.playlists,
+            builder: (context, state) => const PlaylistsView(),
+          ),
+          GoRoute(
+            path: BurnRoutes.playlistDetailPattern,
+            builder: (context, state) {
+              final playlistId = state.pathParameters['playlistId'] ?? '';
+              return PlaylistDetailView(playlistId: playlistId);
+            },
+          ),
         ],
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: BurnRoutes.customAlbumCreator,
+        builder: (context, state) {
+          final paths = state.extra is List<String>
+              ? state.extra as List<String>
+              : const <String>[];
+          return CustomAlbumCreatorScreen(initialExternalPaths: paths);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: BurnRoutes.audioSplicer,
+        builder: (context, state) {
+          final args = state.extra is AudioSplicerRouteArgs
+              ? state.extra as AudioSplicerRouteArgs
+              : const AudioSplicerRouteArgs();
+          return AudioSplicerScreen(
+            initialFilePath: args.initialFilePath,
+            returnClipsToCaller: args.returnClipsToCaller,
+          );
+        },
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
@@ -134,15 +180,110 @@ File? _resolveCoverSafe(LibraryStorage storage, String? coverPath) {
   }
 }
 
-/// Persistent shell hosting the docked `MiniPlayerBarView` across Shelf and
-/// Album Detail routes (`docs/ARCHITECTURE.md` §3).
-class _LibraryShell extends ConsumerWidget {
+/// Persistent shell hosting the docked `MiniPlayerBarView` across Shelf,
+/// Album Detail, and Playlist routes (`docs/ARCHITECTURE.md` §3) plus OS
+/// Share Sheet intake for external audio files.
+class _LibraryShell extends ConsumerStatefulWidget {
   const _LibraryShell({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_LibraryShell> createState() => _LibraryShellState();
+}
+
+class _LibraryShellState extends ConsumerState<_LibraryShell> {
+  StreamSubscription<List<String>>? _sharedFilesSub;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_initShareIntake());
+    });
+  }
+
+  Future<void> _initShareIntake() async {
+    try {
+      final client = ref.read(burnTransportClientProvider);
+      _sharedFilesSub = client.sharedFilesReceived.listen((paths) {
+        if (paths.isNotEmpty && mounted) {
+          _showSharedAudioIntake(paths);
+        }
+      });
+      final pending = await client.consumePendingSharedFiles();
+      if (pending.isNotEmpty && mounted) {
+        _showSharedAudioIntake(pending);
+      }
+    } catch (_) {
+      // Headless tests or desktop environments may not register platform channels.
+    }
+  }
+
+  void _showSharedAudioIntake(List<String> paths) {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (sheetCtx) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('RECEIVED SHARED AUDIO', style: BurnTextStyles.rackLabel),
+              const SizedBox(height: 6),
+              Text(
+                '${paths.length} ${paths.length == 1 ? 'track' : 'tracks'} ready for Studio',
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetCtx).pop();
+                    unawaited(
+                      context.push(BurnRoutes.customAlbumCreator, extra: paths),
+                    );
+                  },
+                  icon: const Icon(Icons.album_rounded),
+                  label: const Text('Add to New Custom Album'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetCtx).pop();
+                    unawaited(
+                      context.push(
+                        BurnRoutes.audioSplicer,
+                        extra: AudioSplicerRouteArgs(
+                          initialFilePath: paths.first,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.content_cut_rounded),
+                  label: const Text('Open First Track in Audio Splicer'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _sharedFilesSub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final playbackAsync = ref.watch(playbackStateProvider);
     final playback = playbackAsync.valueOrNull ?? const BurnPlaybackState();
     final controller = ref.watch(playbackControllerProvider);
@@ -150,7 +291,7 @@ class _LibraryShell extends ConsumerWidget {
 
     return Stack(
       children: [
-        Positioned.fill(child: child),
+        Positioned.fill(child: widget.child),
         if (playback.hasTrack)
           Positioned(
             left: 0,
@@ -307,6 +448,10 @@ class _ShelfRouteScreenState extends ConsumerState<_ShelfRouteScreen> {
               ),
             ),
           ),
+          onCreateCustomAlbum: () =>
+              unawaited(context.push(BurnRoutes.customAlbumCreator)),
+          onOpenAudioSplicer: () =>
+              unawaited(context.push(BurnRoutes.audioSplicer)),
           onLoadSampleAlbums: () => unawaited(_loadSampleAlbums()),
         ),
       ),
@@ -395,6 +540,7 @@ class _ShelfRouteScreenState extends ConsumerState<_ShelfRouteScreen> {
         onOpenReceive: () => unawaited(context.push(BurnRoutes.receive)),
         onOpenImport: _openImportSheet,
         onOpenSettings: _openSettingsSheet,
+        onOpenPlaylists: () => unawaited(context.push(BurnRoutes.playlists)),
         onLoadSampleAlbums: () => unawaited(_loadSampleAlbums()),
       ),
     );
@@ -447,6 +593,81 @@ class _AlbumDetailRouteScreen extends ConsumerWidget {
           onPlayTrack: (index) => unawaited(
             controller.playAlbum(detail, initialTrackIndex: index),
           ),
+          onEditAlbum: () {
+            unawaited(
+              showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => AlbumEditorSheet(
+                  detail: detail,
+                  existingCoverFile:
+                      _resolveCoverSafe(storage, detail.album.coverPath),
+                  onSave: (update) async {
+                    await ref
+                        .read(libraryRepositoryProvider)
+                        .updateAlbumMetadata(update);
+                  },
+                ),
+              ),
+            );
+          },
+          onEditTrack: (track) {
+            unawaited(
+              showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => TrackEditorSheet(
+                  track: track,
+                  onSave: (update) async {
+                    await ref
+                        .read(libraryRepositoryProvider)
+                        .updateTrackMetadata(update);
+                  },
+                ),
+              ),
+            );
+          },
+          onAddTrackToPlaylist: (track) async {
+            final playlists =
+                await ref.read(playlistRepositoryProvider).watchPlaylists().first;
+            if (!context.mounted) return;
+            await showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              builder: (_) => AddTrackToPlaylistSheet(
+                track: track,
+                playlists: playlists,
+                onSelectPlaylist: (playlistId) async {
+                  await ref
+                      .read(playlistRepositoryProvider)
+                      .addTracksToPlaylist(playlistId, [track.id]);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Added to playlist')),
+                    );
+                  }
+                },
+                onCreateAndAdd: (name) async {
+                  final repo = ref.read(playlistRepositoryProvider);
+                  final pl = await repo.createPlaylist(name: name);
+                  await repo.addTracksToPlaylist(pl.id, [track.id]);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Added to "$name"')),
+                    );
+                  }
+                },
+              ),
+            );
+          },
+          onDeleteTrack: (track) async {
+            await ref.read(libraryRepositoryProvider).deleteTrack(track.id);
+          },
+          onReorderTracks: (orderedIds) async {
+            await ref
+                .read(libraryRepositoryProvider)
+                .reorderAlbumTracks(detail.album.id, orderedIds);
+          },
           onDeleteAlbum: () async {
             if (playback.album?.id == detail.album.id) {
               await controller.stop();

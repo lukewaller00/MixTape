@@ -182,6 +182,65 @@ class DiscoveredPeer {
   int? lanPort;
 }
 
+/// Audio waveform & duration metadata returned by [TransportHostApi.analyzeAudioFile].
+class AudioAnalysisResult {
+  AudioAnalysisResult({
+    required this.durationMs,
+    required this.sampleRate,
+    required this.channels,
+    required this.waveformPeaks,
+  });
+
+  int durationMs;
+  int sampleRate;
+  int channels;
+
+  /// Normalized peak values in `[0.0, 1.0]`.
+  List<double> waveformPeaks;
+}
+
+/// Request parameters for native audio splicing, fades, gain, and re-encoding.
+class AudioRenderSegmentRequest {
+  AudioRenderSegmentRequest({
+    required this.inputPath,
+    required this.outputPath,
+    required this.startMs,
+    required this.endMs,
+    required this.fadeInMs,
+    required this.fadeOutMs,
+    required this.gainDb,
+    required this.outputFormat,
+    required this.bitrateKbps,
+  });
+
+  String inputPath;
+  String outputPath;
+  int startMs;
+  int endMs;
+  int fadeInMs;
+  int fadeOutMs;
+  double gainDb;
+
+  /// `'m4a'` or `'wav'`.
+  String outputFormat;
+  int bitrateKbps;
+}
+
+/// Output metadata returned by [TransportHostApi.renderAudioSegment].
+class AudioRenderResult {
+  AudioRenderResult({
+    required this.outputPath,
+    required this.durationMs,
+    required this.fileSizeBytes,
+    required this.mimeType,
+  });
+
+  String outputPath;
+  int durationMs;
+  int fileSizeBytes;
+  String mimeType;
+}
+
 /// Dart -> Native Kotlin (Android) & Swift (iOS) transport host API
 /// (`docs/ARCHITECTURE.md` §10).
 @HostApi()
@@ -261,6 +320,19 @@ abstract class TransportHostApi {
   /// or -1 if unavailable.
   @async
   int getAvailableStorageBytes(String path);
+
+  /// Analyzes any local audio file (MP3/M4A/AAC/FLAC/WAV/OGG) using native codecs
+  /// and returns duration + [bucketCount] normalized waveform peak buckets.
+  @async
+  AudioAnalysisResult analyzeAudioFile(String filePath, int bucketCount);
+
+  /// Splices, applies dB gain + cosine fades, and exports to `.m4a` (AAC) or `.wav`.
+  @async
+  AudioRenderResult renderAudioSegment(AudioRenderSegmentRequest request);
+
+  /// Drains any external audio files shared to BurnDrop via OS Share Sheet / Open-In.
+  @async
+  List<String> consumePendingSharedFiles();
 }
 
 /// Native Kotlin (Android) & Swift (iOS) -> Dart callback API
@@ -292,4 +364,7 @@ abstract class TransportFlutterApi {
   void onLinkStateChanged(String state, String? detail);
 
   void onNativeError(String code, String message);
+
+  /// Fired when external audio files are received via OS Share Sheet / Open-In while running.
+  void onSharedFilesReceived(List<String> filePaths);
 }

@@ -35,6 +35,9 @@ class _FakePlaybackController implements PlaybackController {
   Future<void> playAlbum(AlbumDetail detail, {int initialTrackIndex = 0}) async {}
 
   @override
+  Future<void> playPlaylist(PlaylistDetail detail, {int initialTrackIndex = 0}) async {}
+
+  @override
   Future<void> play() async {
     emit(_state.copyWith(status: PlaybackStatus.playing));
   }

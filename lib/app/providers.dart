@@ -1,3 +1,4 @@
+import 'package:burn_transport/burn_transport.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/db/app_database.dart';
@@ -8,6 +9,17 @@ import '../features/import/audio_import_service.dart';
 import '../features/import/sample_album_generator.dart';
 import '../features/player/data/burn_audio_handler.dart';
 import '../features/player/domain/playback_state.dart';
+import '../features/studio/data/audio_studio_service.dart';
+import '../features/studio/data/custom_album_builder_service.dart';
+
+/// Singleton native Pigeon transport client (overrideable with a mock/fake in tests).
+final burnTransportClientProvider = Provider<BurnTransportClient>((ref) {
+  final plugin = BurnTransportPlugin();
+  ref.onDispose(() {
+    plugin.dispose();
+  });
+  return plugin;
+});
 
 /// Top-level Drift database provider. Overridden in `main.dart` with the
 /// initialized instance (or `AppDatabase.memory()` in tests).
@@ -110,4 +122,37 @@ final playbackControllerProvider = Provider<PlaybackController>((ref) {
 final playbackStateProvider = StreamProvider<BurnPlaybackState>((ref) {
   final controller = ref.watch(playbackControllerProvider);
   return controller.stateStream;
+});
+
+/// Drift-backed [PlaylistRepository] (`playlists` + `playlist_tracks`, v1.1).
+final playlistRepositoryProvider = Provider<PlaylistRepository>((ref) {
+  return DriftPlaylistRepository(ref.watch(appDatabaseProvider));
+});
+
+/// Reactive list of cross-album user playlists.
+final playlistsProvider = StreamProvider<List<Playlist>>((ref) {
+  return ref.watch(playlistRepositoryProvider).watchPlaylists();
+});
+
+/// Reactive detail (playlist + ordered cross-album tracks) for [playlistId].
+final playlistDetailProvider =
+    StreamProvider.family<PlaylistDetail?, String>((ref, playlistId) {
+  return ref.watch(playlistRepositoryProvider).watchPlaylist(playlistId);
+});
+
+/// Audio Splicer & FX DSP service (native MediaCodec/AVFoundation + WAV fallback).
+final audioStudioServiceProvider = Provider<AudioStudioService>((ref) {
+  return AudioStudioService(
+    storage: ref.watch(libraryStorageProvider),
+    transportClient: ref.watch(burnTransportClientProvider),
+  );
+});
+
+/// Custom Album builder strictly accepting external/downloaded/spliced files.
+final customAlbumBuilderServiceProvider =
+    Provider<CustomAlbumBuilderService>((ref) {
+  return CustomAlbumBuilderService(
+    libraryRepository: ref.watch(libraryRepositoryProvider),
+    storage: ref.watch(libraryStorageProvider),
+  );
 });

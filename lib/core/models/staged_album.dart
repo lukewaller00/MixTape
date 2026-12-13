@@ -61,6 +61,7 @@ class StagedAlbumCommit {
     this.burnedFromName,
     this.burnedAt,
     this.isSample = false,
+    this.isCustom = false,
     this.duplicatePolicy = DuplicatePolicy.keepBoth,
     this.replaceAlbumId,
     this.transferSessionId,
@@ -84,6 +85,7 @@ class StagedAlbumCommit {
   final String? burnedFromName;
   final DateTime? burnedAt;
   final bool isSample;
+  final bool isCustom;
   final List<StagedTrack> tracks;
   final DuplicatePolicy duplicatePolicy;
 

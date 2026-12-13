@@ -43,9 +43,67 @@ abstract interface class LibraryRepository {
   /// Rebuilds every artist's `sort_key` inside a single transaction.
   Future<void> rebuildSortKeys({required bool ignoreLeadingThe});
 
+  /// Updates an existing album's title, artist (`sort_key` recomputed), year,
+  /// or cover art, syncing embedded audio tags best-effort and recomputing
+  /// `burndrop-fp-v1`. Works for imported, burned CD-R, and custom albums.
+  Future<AlbumDetail> updateAlbumMetadata(AlbumMetadataUpdate update);
+
+  /// Updates a track's title, disc/track numbers, and optionally renames its
+  /// sanitized file on disk, syncing embedded tags and recomputing SHA-256 and
+  /// album `burndrop-fp-v1`.
+  Future<AlbumDetail> updateTrackMetadata(TrackMetadataUpdate update);
+
+  /// Reorders tracks inside an album (`track_number = 1..N`) and updates
+  /// `content_fingerprint`.
+  Future<AlbumDetail> reorderAlbumTracks(
+    String albumId,
+    List<String> orderedTrackIds,
+  );
+
+  /// Deletes a single track (or the whole album if it was the last track).
+  Future<void> deleteTrack(String trackId);
+
+  /// Lists all albums with their ordered tracks (A–Z by artist) for cross-album
+  /// playlist curation.
+  Future<List<AlbumDetail>> listAllAlbumDetails();
+
   Stream<int> watchAlbumCount();
 
   Stream<bool> watchHasSampleAlbums();
+}
+
+/// Read/write access to cross-album [Playlist]s (`playlists` + `playlist_tracks`).
+abstract interface class PlaylistRepository {
+  Stream<List<Playlist>> watchPlaylists();
+
+  Stream<PlaylistDetail?> watchPlaylist(String playlistId);
+
+  Future<PlaylistDetail?> getPlaylist(String playlistId);
+
+  Future<Playlist> createPlaylist({
+    required String name,
+    String? description,
+  });
+
+  Future<Playlist> updatePlaylist(
+    String playlistId, {
+    required String name,
+    String? description,
+  });
+
+  Future<void> deletePlaylist(String playlistId);
+
+  Future<void> addTracksToPlaylist(
+    String playlistId,
+    List<String> trackIds,
+  );
+
+  Future<void> removeTrackFromPlaylist(String entryId);
+
+  Future<void> reorderPlaylistTracks(
+    String playlistId,
+    List<String> orderedEntryIds,
+  );
 }
 
 /// Persistence for resumable transfer sessions (`transfer_sessions`).

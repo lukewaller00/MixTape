@@ -53,6 +53,13 @@
 - Full automated verification suite green: `flutter analyze` (**0 issues**), `flutter test` (**85 / 85 passed**), `flutter build apk --debug` (**0 errors**, `apksigner` v2 verified, `aapt2` manifest audited), Pixel 9 Pro (`412×915 @ 2x`) visual verification passed with 0 overflows.
 - Delivered `scripts/install_pixel.ps1`, `integration_test/app_test.dart`, and [docs/QA_REPORT.md](QA_REPORT.md) for physical Google Pixel installation and multi-device radio testing.
 
+### M7 (v1.1.0) — Custom Album Studio, Audio Splicer, Metadata Editor & Playlists *(Implemented)*
+- **SQLite Schema v2 (`onUpgrade 1 -> 2`):** Extended `albums.source_type` (`'imported' | 'burned_cd' | 'custom'`) and added `playlists` + `playlist_tracks` without data loss.
+- **Custom Album Studio:** Strictly new/downloaded/spliced track intake (`CustomAlbumBuilderService`), cover art picker, drag-to-reorder, and inline filename/title editing.
+- **Universal Metadata & Filename Editor:** Live album/artist/year/cover editing, track title/filename editing with sanitized disk renames, embedded tag sync, and `SHA-256`/`burndrop-fp-v1` recomputation across all album types.
+- **Full-Effects Audio Splicer & Share Intake:** Native Android `MediaCodec`/`MediaMuxer` + iOS `AVAssetReader`/`AVAssetWriter` + pure-Dart WAV DSP (`WavDspEngine`) via Pigeon (`analyzeAudioFile`, `renderAudioSegment`, `consumePendingSharedFiles`, `onSharedFilesReceived`), supporting trim, multi-split, cosine fades, dB gain + soft-limiter, and `.m4a`/`.wav` output.
+- **Cross-Album Playlists:** Separate `PlaylistsView`, `PlaylistDetailView`, cross-album `PlaylistTrackPickerSheet`, and `BurnAudioHandler.playPlaylist`.
+
 ---
 
 ## 2. Physical Hardware Test Matrix

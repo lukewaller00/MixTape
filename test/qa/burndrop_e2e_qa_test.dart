@@ -123,6 +123,7 @@ class _QaMockTransportClient implements BurnTransportClient {
   final _p2pClosed = StreamController<P2pChannelClosedEvent>.broadcast();
   final _linkState = StreamController<LinkStateEvent>.broadcast();
   final _errors = StreamController<NativeErrorEvent>.broadcast();
+  final _sharedFiles = StreamController<List<String>>.broadcast();
 
   @override
   Stream<DiscoveredPeer> get peerDiscovered => _peerDiscovered.stream;
@@ -144,6 +145,8 @@ class _QaMockTransportClient implements BurnTransportClient {
   Stream<LinkStateEvent> get linkStateChanged => _linkState.stream;
   @override
   Stream<NativeErrorEvent> get nativeErrors => _errors.stream;
+  @override
+  Stream<List<String>> get sharedFilesReceived => _sharedFiles.stream;
 
   @override
   Future<NativeCapabilities> getCapabilities() async => NativeCapabilities(
@@ -259,10 +262,37 @@ class _QaMockTransportClient implements BurnTransportClient {
       16 * 1024 * 1024 * 1024;
 
   @override
+  Future<AudioAnalysisResult> analyzeAudioFile(
+    String filePath,
+    int bucketCount,
+  ) async =>
+      AudioAnalysisResult(
+        durationMs: 12000,
+        sampleRate: 44100,
+        channels: 2,
+        waveformPeaks: List<double>.filled(bucketCount, 0.5),
+      );
+
+  @override
+  Future<AudioRenderResult> renderAudioSegment(
+    AudioRenderSegmentRequest request,
+  ) async =>
+      AudioRenderResult(
+        outputPath: request.outputPath,
+        durationMs: request.endMs - request.startMs,
+        fileSizeBytes: 1024,
+        mimeType: request.outputFormat == 'wav' ? 'audio/wav' : 'audio/mp4',
+      );
+
+  @override
+  Future<List<String>> consumePendingSharedFiles() async => const [];
+
+  @override
   Future<void> dispose() async {
     await _peerDiscovered.close();
     await _peerLost.close();
     await _proximity.close();
+    await _sharedFiles.close();
     await _bleControl.close();
     await _uwb.close();
     await _p2pOpened.close();
@@ -1432,6 +1462,38 @@ class _QaWidgetLibraryRepo implements LibraryRepository {
     _ignoreLeadingThe = ignoreLeadingThe;
     _ctrl.add(null);
   }
+
+  @override
+  Future<AlbumDetail> updateAlbumMetadata(AlbumMetadataUpdate update) async {
+    final d = await getAlbum(update.albumId);
+    if (d == null) throw StateError('Album not found');
+    return d;
+  }
+
+  @override
+  Future<AlbumDetail> updateTrackMetadata(TrackMetadataUpdate update) async {
+    for (final d in _albums) {
+      if (d.tracks.any((t) => t.id == update.trackId)) return d;
+    }
+    throw StateError('Track not found');
+  }
+
+  @override
+  Future<AlbumDetail> reorderAlbumTracks(
+    String albumId,
+    List<String> orderedTrackIds,
+  ) async {
+    final d = await getAlbum(albumId);
+    if (d == null) throw StateError('Album not found');
+    return d;
+  }
+
+  @override
+  Future<void> deleteTrack(String trackId) async {}
+
+  @override
+  Future<List<AlbumDetail>> listAllAlbumDetails() async =>
+      List<AlbumDetail>.unmodifiable(_albums);
 
   @override
   Stream<int> watchAlbumCount() async* {

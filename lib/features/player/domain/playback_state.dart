@@ -121,6 +121,9 @@ abstract interface class PlaybackController {
   /// begins playback at [initialTrackIndex].
   Future<void> playAlbum(AlbumDetail detail, {int initialTrackIndex = 0});
 
+  /// Loads a cross-album [PlaylistDetail] and begins playback at [initialTrackIndex].
+  Future<void> playPlaylist(PlaylistDetail detail, {int initialTrackIndex = 0});
+
   Future<void> play();
   Future<void> pause();
   Future<void> togglePlayPause();

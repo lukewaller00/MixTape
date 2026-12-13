@@ -32,6 +32,7 @@ class CdShelfView extends StatefulWidget {
     this.isImporting = false,
     this.bottomInset = 0,
     this.resumableBanner,
+    this.onOpenPlaylists,
   });
 
   final List<ArtistShelfSection> sections;
@@ -47,6 +48,7 @@ class CdShelfView extends StatefulWidget {
   final bool isImporting;
   final double bottomInset;
   final Widget? resumableBanner;
+  final VoidCallback? onOpenPlaylists;
 
   @override
   State<CdShelfView> createState() => _CdShelfViewState();
@@ -211,7 +213,7 @@ class _CdShelfViewState extends State<CdShelfView> {
           ),
           IconButton(
             key: const Key('shelf_import_btn'),
-            tooltip: 'Import Music or Sample Albums',
+            tooltip: 'Import, Custom Album, or Splicer',
             visualDensity: VisualDensity.compact,
             onPressed: () {
               BurnHaptics.tap();
@@ -219,6 +221,17 @@ class _CdShelfViewState extends State<CdShelfView> {
             },
             icon: const Icon(Icons.add_circle_outline_rounded),
           ),
+          if (widget.onOpenPlaylists != null)
+            IconButton(
+              key: const Key('shelf_playlists_btn'),
+              tooltip: 'Playlists',
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
+                BurnHaptics.tap();
+                widget.onOpenPlaylists!();
+              },
+              icon: const Icon(Icons.queue_music_rounded),
+            ),
           IconButton(
             key: const Key('shelf_settings_btn'),
             tooltip: 'Settings',

@@ -236,33 +236,68 @@ class ImportMusicSheet extends StatelessWidget {
     required this.onImportAudioFiles,
     required this.onImportZip,
     required this.onLoadSampleAlbums,
+    this.onCreateCustomAlbum,
+    this.onOpenAudioSplicer,
   });
 
   final VoidCallback onImportFolder;
   final VoidCallback onImportAudioFiles;
   final VoidCallback onImportZip;
   final VoidCallback onLoadSampleAlbums;
+  final VoidCallback? onCreateCustomAlbum;
+  final VoidCallback? onOpenAudioSplicer;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('ADD TO CD SHELF', style: BurnTextStyles.rackLabel),
-          const SizedBox(height: 6),
-          const Text(
-            'Import DRM-Free Audio',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Supports MP3, M4A/AAC, FLAC, ALAC, and WAV from local storage.',
-            style: TextStyle(fontSize: 13, color: BurnColors.textSecondary),
-          ),
-          const SizedBox(height: 16),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('ADD TO CD SHELF', style: BurnTextStyles.rackLabel),
+            const SizedBox(height: 6),
+            const Text(
+              'Import or Formulate Album',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Supports MP3, M4A/AAC, FLAC, ALAC, and WAV from local storage.',
+              style: TextStyle(fontSize: 13, color: BurnColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            if (onCreateCustomAlbum != null) ...[
+              _ImportOptionTile(
+                key: const Key('import_custom_album_tile'),
+                icon: Icons.album_rounded,
+                accent: BurnColors.laserCyan,
+                title: 'Create Custom Album',
+                subtitle:
+                    'Formulate a new album from downloaded or spliced tracks',
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onCreateCustomAlbum!();
+                },
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (onOpenAudioSplicer != null) ...[
+              _ImportOptionTile(
+                key: const Key('import_splicer_tile'),
+                icon: Icons.content_cut_rounded,
+                accent: BurnColors.cdPrismViolet,
+                title: 'Audio Splicer & FX Studio',
+                subtitle:
+                    'Trim, split, fade, boost gain, and convert to M4A or WAV',
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onOpenAudioSplicer!();
+                },
+              ),
+              const SizedBox(height: 10),
+            ],
           _ImportOptionTile(
             key: const Key('import_folder_tile'),
             icon: Icons.create_new_folder_rounded,
@@ -313,6 +348,7 @@ class ImportMusicSheet extends StatelessWidget {
             },
           ),
         ],
+        ),
       ),
     );
   }

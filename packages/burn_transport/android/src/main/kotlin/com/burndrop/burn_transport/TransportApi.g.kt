@@ -424,6 +424,146 @@ data class DiscoveredPeer (
 
   override fun hashCode(): Int = toList().hashCode()
 }
+
+/**
+ * Audio waveform & duration metadata returned by [TransportHostApi.analyzeAudioFile].
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AudioAnalysisResult (
+  val durationMs: Long,
+  val sampleRate: Long,
+  val channels: Long,
+  /** Normalized peak values in `[0.0, 1.0]`. */
+  val waveformPeaks: List<Double>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AudioAnalysisResult {
+      val durationMs = pigeonVar_list[0] as Long
+      val sampleRate = pigeonVar_list[1] as Long
+      val channels = pigeonVar_list[2] as Long
+      val waveformPeaks = pigeonVar_list[3] as List<Double>
+      return AudioAnalysisResult(durationMs, sampleRate, channels, waveformPeaks)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      durationMs,
+      sampleRate,
+      channels,
+      waveformPeaks,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is AudioAnalysisResult) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return TransportApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
+
+/**
+ * Request parameters for native audio splicing, fades, gain, and re-encoding.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AudioRenderSegmentRequest (
+  val inputPath: String,
+  val outputPath: String,
+  val startMs: Long,
+  val endMs: Long,
+  val fadeInMs: Long,
+  val fadeOutMs: Long,
+  val gainDb: Double,
+  /** `'m4a'` or `'wav'`. */
+  val outputFormat: String,
+  val bitrateKbps: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AudioRenderSegmentRequest {
+      val inputPath = pigeonVar_list[0] as String
+      val outputPath = pigeonVar_list[1] as String
+      val startMs = pigeonVar_list[2] as Long
+      val endMs = pigeonVar_list[3] as Long
+      val fadeInMs = pigeonVar_list[4] as Long
+      val fadeOutMs = pigeonVar_list[5] as Long
+      val gainDb = pigeonVar_list[6] as Double
+      val outputFormat = pigeonVar_list[7] as String
+      val bitrateKbps = pigeonVar_list[8] as Long
+      return AudioRenderSegmentRequest(inputPath, outputPath, startMs, endMs, fadeInMs, fadeOutMs, gainDb, outputFormat, bitrateKbps)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      inputPath,
+      outputPath,
+      startMs,
+      endMs,
+      fadeInMs,
+      fadeOutMs,
+      gainDb,
+      outputFormat,
+      bitrateKbps,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is AudioRenderSegmentRequest) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return TransportApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
+
+/**
+ * Output metadata returned by [TransportHostApi.renderAudioSegment].
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AudioRenderResult (
+  val outputPath: String,
+  val durationMs: Long,
+  val fileSizeBytes: Long,
+  val mimeType: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AudioRenderResult {
+      val outputPath = pigeonVar_list[0] as String
+      val durationMs = pigeonVar_list[1] as Long
+      val fileSizeBytes = pigeonVar_list[2] as Long
+      val mimeType = pigeonVar_list[3] as String
+      return AudioRenderResult(outputPath, durationMs, fileSizeBytes, mimeType)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      outputPath,
+      durationMs,
+      fileSizeBytes,
+      mimeType,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is AudioRenderResult) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return TransportApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
 private open class TransportApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -467,6 +607,21 @@ private open class TransportApiPigeonCodec : StandardMessageCodec() {
           DiscoveredPeer.fromList(it)
         }
       }
+      137.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AudioAnalysisResult.fromList(it)
+        }
+      }
+      138.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AudioRenderSegmentRequest.fromList(it)
+        }
+      }
+      139.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AudioRenderResult.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -502,6 +657,18 @@ private open class TransportApiPigeonCodec : StandardMessageCodec() {
       }
       is DiscoveredPeer -> {
         stream.write(136)
+        writeValue(stream, value.toList())
+      }
+      is AudioAnalysisResult -> {
+        stream.write(137)
+        writeValue(stream, value.toList())
+      }
+      is AudioRenderSegmentRequest -> {
+        stream.write(138)
+        writeValue(stream, value.toList())
+      }
+      is AudioRenderResult -> {
+        stream.write(139)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -553,6 +720,15 @@ interface TransportHostApi {
    * or -1 if unavailable.
    */
   fun getAvailableStorageBytes(path: String, callback: (Result<Long>) -> Unit)
+  /**
+   * Analyzes any local audio file (MP3/M4A/AAC/FLAC/WAV/OGG) using native codecs
+   * and returns duration + [bucketCount] normalized waveform peak buckets.
+   */
+  fun analyzeAudioFile(filePath: String, bucketCount: Long, callback: (Result<AudioAnalysisResult>) -> Unit)
+  /** Splices, applies dB gain + cosine fades, and exports to `.m4a` (AAC) or `.wav`. */
+  fun renderAudioSegment(request: AudioRenderSegmentRequest, callback: (Result<AudioRenderResult>) -> Unit)
+  /** Drains any external audio files shared to BurnDrop via OS Share Sheet / Open-In. */
+  fun consumePendingSharedFiles(callback: (Result<List<String>>) -> Unit)
 
   companion object {
     /** The codec used by TransportHostApi. */
@@ -961,6 +1137,65 @@ interface TransportHostApi {
           channel.setMessageHandler(null)
         }
       }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.burn_transport.TransportHostApi.analyzeAudioFile$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val filePathArg = args[0] as String
+            val bucketCountArg = args[1] as Long
+            api.analyzeAudioFile(filePathArg, bucketCountArg) { result: Result<AudioAnalysisResult> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(TransportApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(TransportApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.burn_transport.TransportHostApi.renderAudioSegment$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val requestArg = args[0] as AudioRenderSegmentRequest
+            api.renderAudioSegment(requestArg) { result: Result<AudioRenderResult> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(TransportApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(TransportApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.burn_transport.TransportHostApi.consumePendingSharedFiles$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.consumePendingSharedFiles{ result: Result<List<String>> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(TransportApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(TransportApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
     }
   }
 }
@@ -1138,6 +1373,24 @@ class TransportFlutterApi(private val binaryMessenger: BinaryMessenger, private 
     val channelName = "dev.flutter.pigeon.burn_transport.TransportFlutterApi.onNativeError$separatedMessageChannelSuffix"
     val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
     channel.send(listOf(codeArg, messageArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(TransportApiPigeonUtils.createConnectionError(channelName)))
+      } 
+    }
+  }
+  /** Fired when external audio files are received via OS Share Sheet / Open-In while running. */
+  fun onSharedFilesReceived(filePathsArg: List<String>, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.burn_transport.TransportFlutterApi.onSharedFilesReceived$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(filePathsArg)) {
       if (it is List<*>) {
         if (it.size > 1) {
           callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))

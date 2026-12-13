@@ -5,7 +5,8 @@ import 'sort_key_normalizer.dart';
 /// Origin of an album in the local library.
 enum AlbumSourceType {
   imported('imported'),
-  burnedCd('burned_cd');
+  burnedCd('burned_cd'),
+  custom('custom');
 
   const AlbumSourceType(this.dbValue);
 
@@ -97,6 +98,7 @@ class Album {
   final int trackCount;
 
   bool get isBurnedCd => sourceType == AlbumSourceType.burnedCd;
+  bool get isCustom => sourceType == AlbumSourceType.custom;
 
   @override
   bool operator ==(Object other) =>
@@ -273,4 +275,155 @@ class AppSettings {
   @override
   int get hashCode =>
       Object.hash(ignoreLeadingThe, deviceDisplayName, burnSfxEnabled);
+}
+
+/// Cross-album user playlist (`playlists` table, v1.1).
+@immutable
+class Playlist {
+  const Playlist({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+    required this.updatedAt,
+    this.description,
+    this.coverPath,
+    this.trackCount = 0,
+  });
+
+  final String id;
+  final String name;
+  final String? description;
+
+  /// Optional POSIX-relative cover path under `libraryRoot` (e.g. from first track's album).
+  final String? coverPath;
+  final int trackCount;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Playlist &&
+      other.id == id &&
+      other.name == name &&
+      other.description == description &&
+      other.coverPath == coverPath &&
+      other.trackCount == trackCount &&
+      other.createdAt == createdAt &&
+      other.updatedAt == updatedAt;
+
+  @override
+  int get hashCode => Object.hash(
+        id,
+        name,
+        description,
+        coverPath,
+        trackCount,
+        createdAt,
+        updatedAt,
+      );
+}
+
+/// One track entry inside a [Playlist], joined with its source album/artist.
+@immutable
+class PlaylistTrackEntry {
+  const PlaylistTrackEntry({
+    required this.entryId,
+    required this.playlistId,
+    required this.position,
+    required this.addedAt,
+    required this.track,
+    required this.albumTitle,
+    required this.artistName,
+    this.coverPath,
+  });
+
+  final String entryId;
+  final String playlistId;
+  final int position;
+  final DateTime addedAt;
+  final Track track;
+  final String albumTitle;
+  final String artistName;
+  final String? coverPath;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlaylistTrackEntry &&
+      other.entryId == entryId &&
+      other.playlistId == playlistId &&
+      other.position == position &&
+      other.addedAt == addedAt &&
+      other.track == track &&
+      other.albumTitle == albumTitle &&
+      other.artistName == artistName &&
+      other.coverPath == coverPath;
+
+  @override
+  int get hashCode => Object.hash(
+        entryId,
+        playlistId,
+        position,
+        addedAt,
+        track,
+        albumTitle,
+        artistName,
+        coverPath,
+      );
+}
+
+/// A [Playlist] with its ordered cross-album entries (`position ASC`).
+@immutable
+class PlaylistDetail {
+  const PlaylistDetail({
+    required this.playlist,
+    required this.entries,
+  });
+
+  final Playlist playlist;
+  final List<PlaylistTrackEntry> entries;
+
+  int get totalDurationMs =>
+      entries.fold(0, (sum, e) => sum + e.track.durationMs);
+}
+
+/// Payload for universal album metadata & cover art editing (v1.1).
+@immutable
+class AlbumMetadataUpdate {
+  const AlbumMetadataUpdate({
+    required this.albumId,
+    required this.title,
+    required this.artistName,
+    this.releaseYear,
+    this.clearReleaseYear = false,
+    this.newCoverSourcePath,
+    this.clearCover = false,
+  });
+
+  final String albumId;
+  final String title;
+  final String artistName;
+  final int? releaseYear;
+  final bool clearReleaseYear;
+  final String? newCoverSourcePath;
+  final bool clearCover;
+}
+
+/// Payload for universal track metadata & on-disk filename editing (v1.1).
+@immutable
+class TrackMetadataUpdate {
+  const TrackMetadataUpdate({
+    required this.trackId,
+    required this.title,
+    required this.discNumber,
+    required this.trackNumber,
+    this.newFileName,
+  });
+
+  final String trackId;
+  final String title;
+  final int discNumber;
+  final int trackNumber;
+
+  /// Optional requested filename stem or filename; original audio extension is preserved.
+  final String? newFileName;
 }

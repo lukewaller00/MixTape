@@ -25,14 +25,7 @@ import 'qr_burn_code.dart';
 import 'staging_manager.dart';
 import 'transfer_orchestrator.dart';
 
-/// Singleton native Pigeon transport client (overrideable with a mock/fake in tests).
-final burnTransportClientProvider = Provider<BurnTransportClient>((ref) {
-  final plugin = BurnTransportPlugin();
-  ref.onDispose(() {
-    plugin.dispose();
-  });
-  return plugin;
-});
+export '../../../app/providers.dart' show burnTransportClientProvider;
 
 /// Production [BurnLibraryGateway] wired to Drift [LibraryRepository] + [LibraryStorage].
 final burnLibraryGatewayProvider = Provider<BurnLibraryGateway>((ref) {

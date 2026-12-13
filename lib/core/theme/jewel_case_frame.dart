@@ -328,32 +328,35 @@ class _GenerativeCoverArt extends StatelessWidget {
           ),
           Center(
             child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    initials,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                      color: Colors.white.withValues(alpha: 0.9),
-                    ),
-                  ),
-                  if (isBurnedCd) ...[
-                    const SizedBox(height: 2),
+              padding: const EdgeInsets.all(6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      '700MB • 80MIN',
+                      initials,
                       style: TextStyle(
-                        fontSize: 8,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.1,
-                        color: BurnColors.cdPrismCyan.withValues(alpha: 0.8),
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.5,
+                        color: Colors.white.withValues(alpha: 0.9),
                       ),
                     ),
+                    if (isBurnedCd) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '700MB • 80MIN',
+                        style: TextStyle(
+                          fontSize: 8,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.1,
+                          color: BurnColors.cdPrismCyan.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

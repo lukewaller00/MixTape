@@ -218,7 +218,7 @@ CREATE TABLE albums (
     title TEXT NOT NULL,
     release_year INTEGER,
     cover_path TEXT,
-    source_type TEXT NOT NULL CHECK (source_type IN ('imported', 'burned_cd')),
+    source_type TEXT NOT NULL CHECK (source_type IN ('imported', 'burned_cd', 'custom')),
     burned_from_name TEXT,
     burned_at INTEGER,
     content_fingerprint TEXT NOT NULL,
@@ -275,6 +275,25 @@ CREATE TABLE app_settings (
     value TEXT NOT NULL,
     updated_at INTEGER NOT NULL
 );
+
+-- v1.1 (schemaVersion 2) cross-album playlists
+CREATE TABLE playlists (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT,
+    cover_path TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE playlist_tracks (
+    id TEXT PRIMARY KEY NOT NULL,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    added_at INTEGER NOT NULL
+);
+CREATE INDEX idx_playlist_tracks_order ON playlist_tracks (playlist_id, position);
 ```
 
 ### Locked `app_settings` Keys

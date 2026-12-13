@@ -316,6 +316,44 @@ public final class BurnTransportPlugin: NSObject, FlutterPlugin, TransportHostAp
     }
   }
 
+  func analyzeAudioFile(
+    filePath: String,
+    bucketCount: Int64,
+    completion: @escaping (Result<AudioAnalysisResult, Error>) -> Void
+  ) {
+    let reply = mainCompletion(completion)
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let res = try BurnAudioStudioProcessor.analyzeAudioFile(
+          filePath: filePath,
+          bucketCount: Int(bucketCount)
+        )
+        reply(.success(res))
+      } catch {
+        reply(.failure(PigeonError(code: "AUDIO_ANALYZE_FAILED", message: error.localizedDescription, details: nil)))
+      }
+    }
+  }
+
+  func renderAudioSegment(
+    request: AudioRenderSegmentRequest,
+    completion: @escaping (Result<AudioRenderResult, Error>) -> Void
+  ) {
+    let reply = mainCompletion(completion)
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let res = try BurnAudioStudioProcessor.renderAudioSegment(request: request)
+        reply(.success(res))
+      } catch {
+        reply(.failure(PigeonError(code: "AUDIO_RENDER_FAILED", message: error.localizedDescription, details: nil)))
+      }
+    }
+  }
+
+  func consumePendingSharedFiles(completion: @escaping (Result<[String], Error>) -> Void) {
+    completion(.success([]))
+  }
+
   private func mainCompletion<T>(
     _ completion: @escaping (Result<T, Error>) -> Void
   ) -> (Result<T, Error>) -> Void {

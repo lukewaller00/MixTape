@@ -19,6 +19,11 @@ class AlbumDetailView extends StatelessWidget {
     this.activeTrackId,
     this.isPlaying = false,
     this.bottomInset = 0,
+    this.onEditAlbum,
+    this.onEditTrack,
+    this.onAddTrackToPlaylist,
+    this.onDeleteTrack,
+    this.onReorderTracks,
   });
 
   final AlbumDetail detail;
@@ -29,6 +34,11 @@ class AlbumDetailView extends StatelessWidget {
   final String? activeTrackId;
   final bool isPlaying;
   final double bottomInset;
+  final VoidCallback? onEditAlbum;
+  final ValueChanged<Track>? onEditTrack;
+  final ValueChanged<Track>? onAddTrackToPlaylist;
+  final ValueChanged<Track>? onDeleteTrack;
+  final Future<void> Function(List<String> orderedTrackIds)? onReorderTracks;
 
   @override
   Widget build(BuildContext context) {
@@ -48,21 +58,59 @@ class AlbumDetailView extends StatelessWidget {
       backgroundColor: BurnColors.cabinetBg,
       appBar: AppBar(
         title: Text(
-          album.isBurnedCd ? 'BURNED CD-R' : 'JEWEL CASE',
+          album.isBurnedCd
+              ? 'BURNED CD-R'
+              : (album.isCustom ? 'CUSTOM ALBUM' : 'JEWEL CASE'),
           style: BurnTextStyles.rackLabel.copyWith(fontSize: 12),
         ),
         centerTitle: true,
         actions: [
+          if (onEditAlbum != null)
+            IconButton(
+              key: const Key('album_detail_edit_btn'),
+              tooltip: 'Edit Album Metadata',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () {
+                BurnHaptics.tap();
+                onEditAlbum!();
+              },
+            ),
           PopupMenuButton<String>(
             key: const Key('album_detail_menu'),
             color: BurnColors.cabinetElevated,
             onSelected: (choice) {
-              if (choice == 'delete') {
+              if (choice == 'edit' && onEditAlbum != null) {
+                onEditAlbum!();
+              } else if (choice == 'reorder' && onReorderTracks != null) {
+                _openReorderDialog(context, tracks);
+              } else if (choice == 'delete') {
                 _confirmDelete(context, album);
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem<String>(
+            itemBuilder: (_) => [
+              if (onEditAlbum != null)
+                const PopupMenuItem<String>(
+                  value: 'edit',
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_outlined, size: 20),
+                      SizedBox(width: 10),
+                      Text('Edit Album Metadata'),
+                    ],
+                  ),
+                ),
+              if (onReorderTracks != null && tracks.length > 1)
+                const PopupMenuItem<String>(
+                  value: 'reorder',
+                  child: Row(
+                    children: [
+                      Icon(Icons.reorder_rounded, size: 20),
+                      SizedBox(width: 10),
+                      Text('Reorder Tracks'),
+                    ],
+                  ),
+                ),
+              const PopupMenuItem<String>(
                 value: 'delete',
                 child: Row(
                   children: [
@@ -314,9 +362,58 @@ class AlbumDetailView extends StatelessWidget {
                           color: BurnColors.textMuted,
                         ),
                       ),
-                      trailing: Text(
-                        formatDuration(track.duration),
-                        style: BurnTextStyles.deckReadoutMuted,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            formatDuration(track.duration),
+                            style: BurnTextStyles.deckReadoutMuted,
+                          ),
+                          if (onEditTrack != null ||
+                              onAddTrackToPlaylist != null ||
+                              onDeleteTrack != null)
+                            PopupMenuButton<String>(
+                              key: Key('album_track_menu_$index'),
+                              icon: const Icon(
+                                Icons.more_vert_rounded,
+                                size: 19,
+                                color: BurnColors.textSecondary,
+                              ),
+                              color: BurnColors.cabinetElevated,
+                              onSelected: (choice) {
+                                if (choice == 'edit' && onEditTrack != null) {
+                                  onEditTrack!(track);
+                                } else if (choice == 'playlist' &&
+                                    onAddTrackToPlaylist != null) {
+                                  onAddTrackToPlaylist!(track);
+                                } else if (choice == 'delete' &&
+                                    onDeleteTrack != null) {
+                                  onDeleteTrack!(track);
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                if (onEditTrack != null)
+                                  const PopupMenuItem(
+                                    value: 'edit',
+                                    child: Text('Edit Track & Filename'),
+                                  ),
+                                if (onAddTrackToPlaylist != null)
+                                  const PopupMenuItem(
+                                    value: 'playlist',
+                                    child: Text('Add to Playlist'),
+                                  ),
+                                if (onDeleteTrack != null)
+                                  const PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text(
+                                      'Delete Track',
+                                      style: TextStyle(
+                                          color: BurnColors.statusError),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                        ],
                       ),
                       onTap: () {
                         BurnHaptics.tap();
@@ -372,6 +469,56 @@ class AlbumDetailView extends StatelessWidget {
     );
     if (confirmed == true) {
       onDeleteAlbum();
+    }
+  }
+
+  Future<void> _openReorderDialog(
+    BuildContext context,
+    List<Track> tracks,
+  ) async {
+    final mutable = List<Track>.from(tracks);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Reorder Tracks'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 320,
+            child: ReorderableListView.builder(
+              itemCount: mutable.length,
+              onReorderItem: (oldIndex, newIndex) {
+                setDialogState(() {
+                  final item = mutable.removeAt(oldIndex);
+                  mutable.insert(newIndex, item);
+                });
+              },
+              itemBuilder: (_, idx) => ListTile(
+                key: ValueKey(mutable[idx].id),
+                leading: Text('${idx + 1}'.padLeft(2, '0')),
+                title: Text(
+                  mutable[idx].title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Save Order'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && onReorderTracks != null) {
+      await onReorderTracks!(mutable.map((t) => t.id).toList());
     }
   }
 }

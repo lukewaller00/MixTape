@@ -407,6 +407,184 @@ class LibraryStorage {
     }
   }
 
+  /// Replaces an album's cover image inside `library/<albumId>/`, validating
+  /// size <= `kMaxCoverArtBytes` and deleting any stale cover file with a
+  /// different extension. Returns the new POSIX-relative cover path.
+  Future<String> replaceAlbumCover(String albumId, File sourceImageFile) async {
+    _validateSingleIdSegment(albumId, label: 'albumId');
+    if (!await sourceImageFile.exists()) {
+      throw StagedIntegrityException(
+        'Selected cover image does not exist: ${sourceImageFile.path}',
+        code: 'MISSING_FILE',
+      );
+    }
+    final length = await sourceImageFile.length();
+    if (length <= 0 || length > kMaxCoverArtBytes) {
+      throw StagedIntegrityException(
+        'Cover art must be between 1 byte and 5 MiB (got $length bytes).',
+        code: 'COVER_TOO_LARGE',
+      );
+    }
+    final albumDir = resolveAlbumDirectory(albumId);
+    if (!await albumDir.exists()) {
+      await albumDir.create(recursive: true);
+    }
+
+    final ext = await _detectSafeCoverExtension(
+      sourceImageFile,
+      hintExtension: p.extension(sourceImageFile.path),
+    );
+    final newName = 'cover.$ext';
+    final destFile = File(p.join(albumDir.path, newName));
+    final tmpFile = File(p.join(albumDir.path, 'cover.$ext.tmp'));
+    await _copyFile(sourceImageFile, tmpFile);
+    if (await destFile.exists()) {
+      await destFile.delete();
+    }
+    await tmpFile.rename(destFile.path);
+
+    await for (final entity in albumDir.list(followLinks: false)) {
+      if (entity is File) {
+        final base = p.basename(entity.path);
+        if (base.startsWith('cover.') && base != newName) {
+          try {
+            await entity.delete();
+          } catch (_) {}
+        }
+      }
+    }
+
+    return p.posix.join(albumId, newName);
+  }
+
+  /// Deletes an album's cover file if present inside `library/<albumId>/`.
+  Future<void> clearAlbumCover(String albumId, String? existingCoverPath) async {
+    _validateSingleIdSegment(albumId, label: 'albumId');
+    if (existingCoverPath != null && existingCoverPath.isNotEmpty) {
+      final f = resolveLibraryFile(existingCoverPath);
+      if (await f.exists()) {
+        await f.delete();
+      }
+    }
+    final albumDir = resolveAlbumDirectory(albumId);
+    if (await albumDir.exists()) {
+      await for (final entity in albumDir.list(followLinks: false)) {
+        if (entity is File && p.basename(entity.path).startsWith('cover.')) {
+          try {
+            await entity.delete();
+          } catch (_) {}
+        }
+      }
+    }
+  }
+
+  /// Renames a committed track file safely inside `library/<albumId>/tracks/`,
+  /// preserving its audio extension, stripping any traversal/directory segments,
+  /// avoiding filename collisions, and returning updated relative path, byte
+  /// length, and SHA-256 digest.
+  Future<({String relativePath, int fileSizeBytes, String sha256})>
+      renameTrackFile({
+    required String albumId,
+    required String currentRelativePath,
+    required String requestedFileName,
+  }) async {
+    _validateSingleIdSegment(albumId, label: 'albumId');
+    final currentFile = resolveLibraryFile(currentRelativePath);
+    if (!await currentFile.exists()) {
+      throw StagedIntegrityException(
+        'Track file not found: $currentRelativePath',
+        code: 'MISSING_FILE',
+      );
+    }
+
+    if (requestedFileName.contains('..') ||
+        requestedFileName.contains('/') ||
+        requestedFileName.contains(r'\') ||
+        requestedFileName.contains('\x00') ||
+        RegExp(r'^[a-zA-Z]:').hasMatch(requestedFileName)) {
+      throw StorageSecurityException(
+        'Invalid filename: "$requestedFileName"',
+      );
+    }
+
+    final originalExt =
+        p.extension(currentFile.path).replaceFirst('.', '').toLowerCase();
+    final safeExt = originalExt.isEmpty ? 'mp3' : originalExt;
+
+    var rawStem = requestedFileName.trim();
+    if (rawStem.toLowerCase().endsWith('.$safeExt')) {
+      rawStem = rawStem.substring(0, rawStem.length - safeExt.length - 1);
+    } else if (rawStem.contains('.')) {
+      final dotIdx = rawStem.lastIndexOf('.');
+      final maybeExt = rawStem.substring(dotIdx + 1).toLowerCase();
+      if (RegExp(r'^[a-z0-9]{2,5}$').hasMatch(maybeExt)) {
+        rawStem = rawStem.substring(0, dotIdx);
+      }
+    }
+
+    final folded = foldLatinDiacritics(rawStem).toLowerCase();
+    var slug = folded
+        .replaceAll(RegExp(r'[^a-z0-9_-]+'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    if (slug.length > 64) {
+      slug = slug.substring(0, 64).replaceAll(RegExp(r'_+$'), '');
+    }
+    if (slug.isEmpty) {
+      slug = 'track';
+    }
+
+    final tracksDir = Directory(p.join(libraryRoot.path, albumId, 'tracks'));
+    if (!await tracksDir.exists()) {
+      await tracksDir.create(recursive: true);
+    }
+
+    var candidateName = '$slug.$safeExt';
+    var targetFile = File(p.join(tracksDir.path, candidateName));
+    if (p.normalize(p.absolute(targetFile.path)) !=
+        p.normalize(p.absolute(currentFile.path))) {
+      var suffix = 2;
+      while (await targetFile.exists()) {
+        candidateName = '${slug}_$suffix.$safeExt';
+        targetFile = File(p.join(tracksDir.path, candidateName));
+        suffix++;
+      }
+      await currentFile.rename(targetFile.path);
+    }
+
+    final stats = await measureAndHashFile(targetFile);
+    return (
+      relativePath: p.posix.join(albumId, 'tracks', candidateName),
+      fileSizeBytes: stats.fileSizeBytes,
+      sha256: stats.sha256,
+    );
+  }
+
+  /// Deletes a single file inside [libraryRoot].
+  Future<void> deleteLibraryFile(String relativePosixPath) async {
+    final f = resolveLibraryFile(relativePosixPath);
+    if (await f.exists()) {
+      await f.delete();
+    }
+  }
+
+  /// Measures byte size & SHA-256 of a committed file under [libraryRoot].
+  Future<({int fileSizeBytes, String sha256})> measureAndHashLibraryFile(
+    String relativePosixPath,
+  ) async {
+    final file = resolveLibraryFile(relativePosixPath);
+    return measureAndHashFile(file);
+  }
+
+  /// Measures byte size & SHA-256 of [file].
+  static Future<({int fileSizeBytes, String sha256})> measureAndHashFile(
+    File file,
+  ) async {
+    final len = await file.length();
+    final hash = await computeFileSha256(file);
+    return (fileSizeBytes: len, sha256: hash);
+  }
+
   /// Removes `library/<albumId>/` if it exists.
   Future<void> deleteAlbumDirectory(String albumId) async {
     _validateSingleIdSegment(albumId, label: 'albumId');

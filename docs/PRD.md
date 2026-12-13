@@ -48,9 +48,12 @@ Recreate the physical ritual of burning a CD-R and handing it to a friend—reim
 | **Secondary Audio Player** | Album-first playback: persistent mini-player bar, spinning disc Now Playing screen, tracklist drawer, play/pause/seek/next/prev, background audio, Android `MediaSession` / iOS Control Center lock-screen controls, and gapless playback. |
 | **Resumability & Integrity** | End-to-end X25519 + ChaCha20-Poly1305 encryption, per-track streaming SHA-256 checksum verification, atomic staging-to-library commit, and exact byte-offset resumable chunked transfers if interrupted mid-burn. |
 | **Local Settings** | Persisted local preferences (no accounts): **Ignore leading `"The "` in artist sorting** (default `ON`), customizable **Device Display Name** (shown to peers and written as `burned_from_name`), toggleable **CD Burn Sound Effects** (default `ON`), and **Load / Remove Sample Albums**. |
+| **Custom Albums (v1.1)** | Dedicated **New Custom Album** studio formulated **strictly from newly downloaded, external, or Audio-Splicer-exported tracks** (never pulling tracks from existing library albums). Commits with `source_type = 'custom'` and `CUSTOM ALBUM` jewel-case styling on the A–Z shelf. |
+| **Universal Metadata & Filename Editor (v1.1)** | Edit album title, artist name (recomputes `sort_key` and moves on the A–Z shelf live), release year, cover art, track title, disc/track order, and sanitized on-disk filenames across **all** albums (`imported`, `burned_cd`, and `custom`), with best-effort embedded tag sync and `SHA-256`/`burndrop-fp-v1` recomputation. |
+| **Full-Effects Audio Splicer & Share Intake (v1.1)** | Interactive waveform timeline with trim In/Out, multi-track split markers, cosine fade-in/fade-out, dB gain with soft-clipping limiter, audition preview, `.m4a`/`.wav` export, and Android/iOS Share Sheet (`audio/*`) intake. |
+| **Playlists (v1.1)** | Dedicated **Playlists** collection (`playlists` + `playlist_tracks`) for assembling, reordering, and playing songs picked across different existing albums in the library. |
 
-### Post-v1 (Explicitly Deferred to Phase 2+)
-- **Custom Mixtape Builder:** Selecting individual tracks across multiple albums to compile a custom mixtape CD-R before burning.
+### Post-v1.1 (Future)
 - **Sharpie Handwriting & Liner Notes Editor:** Freehand drawing on the disc face, custom cover/label stickers, and editable personal liner-note dedications.
 - **Audio DSP Polish:** Multi-band equalizer, ReplayGain normalization, crossfade, and sleep timer.
 - **Desktop Companion:** Drag-and-drop Wi-Fi desktop uploader/browser UI.

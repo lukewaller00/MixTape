@@ -87,6 +87,27 @@ class AlbumJewelCard extends StatelessWidget {
                   burnedAt: album.burnedAt,
                   compact: true,
                 ),
+              ] else if (album.isCustom) ...[
+                const SizedBox(height: 3),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: BurnColors.laserCyanDim,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(
+                      color: BurnColors.laserCyan.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: const Text(
+                    'CUSTOM ALBUM',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: BurnColors.laserCyan,
+                    ),
+                  ),
+                ),
               ],
             ],
           ),

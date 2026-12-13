@@ -13,8 +13,9 @@ BurnDrop (`com.burndrop.burndrop`) is a cross-platform (Android / Google Pixel &
 | **App Identifiers** | Dart package `burndrop` · Android `applicationId` & iOS Bundle ID `com.burndrop.burndrop` |
 | **App Framework & UI** | Flutter (Dart) with tactile jewel-case, metallic CD-R sheen, and 60/120fps laser-burn animations |
 | **State & Routing** | `flutter_riverpod` + `go_router` |
-| **Local Database** | `drift` (SQLite via `sqlite3_flutter_libs`) — `artists`, `albums`, `tracks`, `transfer_sessions`, `app_settings` |
-| **Audio Playback** | `just_audio` + `audio_service` + `audio_session` (gapless playback, MediaSession / Control Center) |
+| **Local Database** | `drift` (SQLite `schemaVersion: 2`) — `artists`, `albums` (`imported`/`burned_cd`/`custom`), `tracks`, `playlists`, `playlist_tracks`, `transfer_sessions`, `app_settings` |
+| **Audio Playback** | `just_audio` + `audio_service` + `audio_session` (gapless album & playlist playback, MediaSession / Control Center) |
+| **Audio Studio & DSP** | Custom Album Studio (external/spliced tracks only), Universal Album & Track/Filename Editor, Waveform Audio Splicer (Android `MediaCodec`/`MediaMuxer`, iOS `AVAssetReader`/`AVAssetWriter`, Dart WAV DSP: trim, split, cosine fade-in/out, dB gain + limiter, M4A/WAV) |
 | **Metadata & Demo Audio** | `audio_metadata_reader` (ID3/MP4/Vorbis) + built-in **Load Sample Albums** pure-Dart WAV & PNG synthesizer |
 | **Security & Transfer** | Ephemeral X25519 ECDH + HKDF-SHA256 + ChaCha20-Poly1305 AEAD, streaming SHA-256, resumable `.part` staging, `BURN1:` QR fallback |
 | **Native Bridge** | `pigeon` type-safe Dart ↔ Kotlin / Swift platform plugin (`packages/burn_transport`) |
@@ -50,7 +51,7 @@ BurnDrop (`com.burndrop.burndrop`) is a cross-platform (Android / Google Pixel &
 
 ## Current Status
 
-**Stage:** **v1 Build Complete — QA-Verified & Ready for Google Pixel Installation**  
+**Stage:** **v1.1.0 Implemented — Custom Albums, Playlists, Universal Metadata/Filename Editor & Audio Splicer**  
 - **Static Analysis:** `flutter analyze` — **0 issues**
 - **Automated Test Suite:** `flutter test` — **85 / 85 passed** (`core`/`import`/`player` 28, `transfer` 29, `ui` 23, `qa` 5)
 - **Verified Debug APK:** `build/app/outputs/flutter-apk/app-debug.apk` (`187,888,501 bytes`, SHA-256 `e6b6e336bd386a4538ec0784981955791dfe1b8245634b8f67bb2750a54b771d`, `apksigner` v2 verified, `minSdk 26` / `targetSdk 35` / `compileSdk 36`)
