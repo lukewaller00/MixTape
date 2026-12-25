@@ -55,93 +55,105 @@ class DuplicateAlbumDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      key: const Key('duplicate_album_dialog'),
-      title: const Row(
-        children: [
-          Icon(
-            Icons.library_music_rounded,
-            color: BurnColors.statusWarning,
-            size: 24,
-          ),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Album Already on Shelf',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: BurnLayout.dialogMaxWidth),
+      child: AlertDialog(
+        key: const Key('duplicate_album_dialog'),
+        titlePadding: const EdgeInsets.fromLTRB(
+          BurnSpace.s300,
+          BurnSpace.s300,
+          BurnSpace.s300,
+          0,
+        ),
+        contentPadding: const EdgeInsets.fromLTRB(
+          BurnSpace.s300,
+          BurnSpace.s200,
+          BurnSpace.s300,
+          BurnSpace.s300,
+        ),
+        title: Row(
+          children: [
+            const Icon(
+              Icons.library_music_rounded,
+              color: BurnColors.statusWarning,
+              size: 24,
             ),
-          ),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'You already have an identical copy of "$albumTitle" by $artistName'
-            '${trackCount != null ? " ($trackCount tracks)" : ""}.',
-            style: const TextStyle(
-              fontSize: 14,
-              height: 1.4,
-              color: BurnColors.textPrimary,
+            const SizedBox(width: BurnSpace.s150),
+            Expanded(
+              child: Text(
+                'Album Already on Shelf',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'How would you like to save this burned CD-R from $senderName?',
-            style: const TextStyle(
-              fontSize: 13,
-              color: BurnColors.textSecondary,
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'You already have an identical copy of "$albumTitle" by $artistName'
+              '${trackCount != null ? " ($trackCount tracks)" : ""}.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    height: 1.45,
+                  ),
             ),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              key: const Key('duplicate_keep_both_btn'),
-              onPressed: () {
-                BurnHaptics.tap();
-                onSelected(DuplicateAlbumChoice.keepBoth);
-              },
-              icon: const Icon(Icons.copy_all_rounded, size: 18),
-              label: const Text('Keep Both'),
+            const SizedBox(height: BurnSpace.s100),
+            Text(
+              'How would you like to save this burned CD-R from $senderName?',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: BurnColors.textSecondary,
+                  ),
             ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              key: const Key('duplicate_replace_btn'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: BurnColors.laserCyan,
-                side: BorderSide(
-                  color: BurnColors.laserCyan.withValues(alpha: 0.5),
+            const SizedBox(height: BurnSpace.s300),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const Key('duplicate_keep_both_btn'),
+                onPressed: () {
+                  BurnHaptics.tap();
+                  onSelected(DuplicateAlbumChoice.keepBoth);
+                },
+                icon: const Icon(Icons.copy_all_rounded, size: 18),
+                label: const Text('Keep Both'),
+              ),
+            ),
+            const SizedBox(height: BurnSpace.s100),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('duplicate_replace_btn'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: BurnColors.laserCyan,
+                  side: BorderSide(
+                    color: BurnColors.laserCyan.withValues(alpha: 0.45),
+                  ),
                 ),
+                onPressed: () {
+                  BurnHaptics.tap();
+                  onSelected(DuplicateAlbumChoice.replace);
+                },
+                icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                label: const Text('Replace Existing'),
               ),
-              onPressed: () {
-                BurnHaptics.tap();
-                onSelected(DuplicateAlbumChoice.replace);
-              },
-              icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-              label: const Text('Replace Existing'),
             ),
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            width: double.infinity,
-            child: TextButton(
-              key: const Key('duplicate_cancel_btn'),
-              style: TextButton.styleFrom(
-                foregroundColor: BurnColors.textSecondary,
+            const SizedBox(height: BurnSpace.s100),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton(
+                key: const Key('duplicate_cancel_btn'),
+                style: TextButton.styleFrom(
+                  foregroundColor: BurnColors.textSecondary,
+                ),
+                onPressed: () {
+                  BurnHaptics.tap();
+                  onSelected(DuplicateAlbumChoice.cancel);
+                },
+                child: const Text('Cancel'),
               ),
-              onPressed: () {
-                BurnHaptics.tap();
-                onSelected(DuplicateAlbumChoice.cancel);
-              },
-              child: const Text('Cancel'),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

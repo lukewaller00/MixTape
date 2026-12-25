@@ -9,10 +9,11 @@ import 'widgets/album_jewel_card.dart';
 import 'widgets/empty_shelf_view.dart';
 import 'widgets/spine_scrubber.dart';
 
-/// Deterministic vertical height for each artist section on the shelf
-/// (header + horizontal jewel-case album row + subtle shelf rail) so A–Z spine
-/// scrubbing jumps accurately in O(1) across 500+ artists.
-const double kArtistShelfSectionExtent = 286.0;
+/// Deterministic base vertical height for each artist section on the shelf
+/// (header + horizontal jewel-case album row + spacing) so A–Z spine scrubbing
+/// jumps accurately in O(1) across 500+ artists. Scaled with text scale factor
+/// at runtime for Dynamic Type safety.
+const double kArtistShelfSectionExtent = 280.0;
 
 /// Pure presentation view for BurnDrop's primary A–Z Artist CD Shelf
 /// (`docs/PRD.md` §4 Journey B).
@@ -33,6 +34,7 @@ class CdShelfView extends StatefulWidget {
     this.bottomInset = 0,
     this.resumableBanner,
     this.onOpenPlaylists,
+    this.showInlineNavActions = true,
   });
 
   final List<ArtistShelfSection> sections;
@@ -49,6 +51,11 @@ class CdShelfView extends StatefulWidget {
   final double bottomInset;
   final Widget? resumableBanner;
   final VoidCallback? onOpenPlaylists;
+
+  /// When `true` (default for standalone widget tests), renders Playlists &
+  /// Receive directly in the AppBar. When mounted inside `_LibraryShell`
+  /// (`false`), those destinations live in the adaptive NavigationBar / Rail.
+  final bool showInlineNavActions;
 
   @override
   State<CdShelfView> createState() => _CdShelfViewState();
@@ -86,9 +93,15 @@ class _CdShelfViewState extends State<CdShelfView> {
     super.dispose();
   }
 
+  double _currentSectionExtent(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.6);
+    return kArtistShelfSectionExtent * (1.0 + (textScale - 1.0) * 0.45);
+  }
+
   void _onScroll() {
     if (widget.sections.isEmpty || !_scrollController.hasClients) return;
-    final index = (_scrollController.offset / kArtistShelfSectionExtent)
+    final extent = _currentSectionExtent(context);
+    final index = (_scrollController.offset / extent)
         .floor()
         .clamp(0, widget.sections.length - 1);
     final letter = widget.sections[index].letter;
@@ -111,8 +124,9 @@ class _CdShelfViewState extends State<CdShelfView> {
       targetIndex = widget.sections.length - 1;
     }
 
+    final extent = _currentSectionExtent(context);
     final maxExtent = _scrollController.position.maxScrollExtent;
-    final offset = (targetIndex * kArtistShelfSectionExtent).clamp(0.0, maxExtent);
+    final offset = (targetIndex * extent).clamp(0.0, maxExtent);
     _scrollController.jumpTo(offset);
     setState(() => _activeLetter = widget.sections[targetIndex].letter);
   }
@@ -124,79 +138,66 @@ class _CdShelfViewState extends State<CdShelfView> {
       0,
       (sum, s) => sum + s.albums.length,
     );
+    final windowClass = BurnBreakpoints.of(context);
+    final pageMargin = BurnBreakpoints.pageMargin(context);
+    final cardSpacing =
+        windowClass == WindowClass.compact ? BurnSpace.s150 : BurnSpace.s200;
+    final cardWidth = windowClass == WindowClass.compact ? 144.0 : 160.0;
+    final sectionExtent = _currentSectionExtent(context) +
+        (windowClass == WindowClass.compact ? 0.0 : 16.0);
+    final isEmpty = widget.sections.isEmpty;
+    final showImportAction = widget.showInlineNavActions || !isEmpty;
 
     return Scaffold(
       backgroundColor: BurnColors.cabinetBg,
       appBar: AppBar(
-        titleSpacing: 14,
+        titleSpacing: pageMargin,
         title: Row(
           children: [
             Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
+              width: 24,
+              height: 24,
+              decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: BurnGradients.cdrBadgePill,
-                boxShadow: [
-                  BoxShadow(
-                    color: BurnColors.laserCyan.withValues(alpha: 0.25),
-                    blurRadius: 10,
-                  ),
-                ],
               ),
               child: const Icon(
                 Icons.album_rounded,
-                size: 17,
-                color: Color(0xFF10131A),
+                size: 14,
+                color: BurnColors.cabinetBg,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: BurnSpace.s100),
             const Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'BurnDrop',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                  Text(
-                    'CD SHELF',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                      color: BurnColors.textSecondary,
-                    ),
-                  ),
-                ],
+              child: Text(
+                'BurnDrop',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
               ),
             ),
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 2),
-            child: TextButton.icon(
+          if (widget.showInlineNavActions)
+            TextButton.icon(
               key: const Key('shelf_receive_cd_btn'),
               style: TextButton.styleFrom(
-                backgroundColor: BurnColors.laserCyanDim,
+                backgroundColor: BurnColors.laserCyan.withValues(alpha: 0.10),
                 foregroundColor: BurnColors.laserCyan,
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                minimumSize: const Size(0, 34),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(BurnTouch.minTarget, BurnTouch.minTarget),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: BurnSpace.s150,
+                  vertical: BurnSpace.s100,
+                ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(BurnRadius.pill),
                   side: BorderSide(
-                    color: BurnColors.laserCyan.withValues(alpha: 0.35),
+                    color: BurnColors.laserCyan.withValues(alpha: 0.28),
                   ),
                 ),
               ),
@@ -206,75 +207,81 @@ class _CdShelfViewState extends State<CdShelfView> {
               },
               icon: const Icon(Icons.wifi_tethering_rounded, size: 16),
               label: const Text(
-                'Receive CD',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                'Receive',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ),
-          ),
-          IconButton(
-            key: const Key('shelf_import_btn'),
-            tooltip: 'Import, Custom Album, or Splicer',
-            visualDensity: VisualDensity.compact,
-            onPressed: () {
-              BurnHaptics.tap();
-              widget.onOpenImport();
-            },
-            icon: const Icon(Icons.add_circle_outline_rounded),
-          ),
-          if (widget.onOpenPlaylists != null)
+          if (showImportAction)
+            IconButton(
+              key: const Key('shelf_import_btn'),
+              tooltip: 'Import, Custom Album, or Splicer',
+              constraints: const BoxConstraints(
+                minWidth: BurnTouch.minTarget,
+                minHeight: BurnTouch.minTarget,
+              ),
+              onPressed: () {
+                BurnHaptics.tap();
+                widget.onOpenImport();
+              },
+              icon: const Icon(Icons.add_rounded, size: 24),
+            ),
+          if (widget.showInlineNavActions && widget.onOpenPlaylists != null)
             IconButton(
               key: const Key('shelf_playlists_btn'),
               tooltip: 'Playlists',
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: BurnTouch.minTarget,
+                minHeight: BurnTouch.minTarget,
+              ),
               onPressed: () {
                 BurnHaptics.tap();
                 widget.onOpenPlaylists!();
               },
-              icon: const Icon(Icons.queue_music_rounded),
+              icon: const Icon(Icons.queue_music_rounded, size: 22),
             ),
           IconButton(
             key: const Key('shelf_settings_btn'),
             tooltip: 'Settings',
-            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(
+              minWidth: BurnTouch.minTarget,
+              minHeight: BurnTouch.minTarget,
+            ),
             onPressed: () {
               BurnHaptics.tap();
               widget.onOpenSettings();
             },
-            icon: const Icon(Icons.tune_rounded),
+            icon: const Icon(Icons.tune_rounded, size: 22),
           ),
-          const SizedBox(width: 2),
+          const SizedBox(width: BurnSpace.s050),
         ],
       ),
       body: Column(
         children: [
-          // Subtle stereo-cabinet status rail
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-            decoration: const BoxDecoration(
-              color: BurnColors.cabinetSurface,
-              border: Border(
-                top: BorderSide(color: BurnColors.cabinetHairline),
-                bottom: BorderSide(color: BurnColors.cabinetHairline),
+          // Quiet metadata & sort strip (flush trailing sort label)
+          if (!isEmpty)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                pageMargin,
+                BurnSpace.s100,
+                pageMargin,
+                BurnSpace.s100,
               ),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.sections.isEmpty
-                        ? 'NO ALBUMS ON RACK'
-                        : '${widget.sections.length} ${widget.sections.length == 1 ? 'ARTIST' : 'ARTISTS'} • $totalAlbums ${totalAlbums == 1 ? 'CD' : 'CDS'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: BurnTextStyles.rackLabel.copyWith(
-                      fontSize: 10.5,
-                      letterSpacing: 1.1,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${widget.sections.length} ${widget.sections.length == 1 ? 'ARTIST' : 'ARTISTS'} · $totalAlbums ${totalAlbums == 1 ? 'ALBUM' : 'ALBUMS'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: BurnColors.textMuted,
+                            fontWeight: FontWeight.w500,
+                          ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
+                  const SizedBox(width: BurnSpace.s100),
+                  Text(
                     widget.settings.ignoreLeadingThe
                         ? 'A–Z (IGNORE "THE")'
                         : 'A–Z (LITERAL)',
@@ -282,19 +289,16 @@ class _CdShelfViewState extends State<CdShelfView> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,
-                    style: BurnTextStyles.rackLabel.copyWith(
-                      fontSize: 10,
-                      letterSpacing: 0.9,
-                      color: BurnColors.laserAmber,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: BurnColors.laserAmber,
+                        ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           if (widget.resumableBanner != null) widget.resumableBanner!,
           Expanded(
-            child: widget.sections.isEmpty
+            child: isEmpty
                 ? EmptyShelfView(
                     isLoadingSamples: widget.isLoadingSamples,
                     isImporting: widget.isImporting,
@@ -308,17 +312,21 @@ class _CdShelfViewState extends State<CdShelfView> {
                         key: const Key('az_cd_shelf_list'),
                         controller: _scrollController,
                         itemCount: widget.sections.length,
-                        itemExtent: kArtistShelfSectionExtent,
+                        itemExtent: sectionExtent,
                         padding: EdgeInsets.only(
-                          bottom: 24 + widget.bottomInset,
+                          bottom: BurnSpace.s300 + widget.bottomInset,
                         ),
                         itemBuilder: (context, index) {
                           final section = widget.sections[index];
                           final showLetterBadge = index == 0 ||
-                              widget.sections[index - 1].letter != section.letter;
+                              widget.sections[index - 1].letter !=
+                                  section.letter;
                           return _ArtistShelfRow(
                             section: section,
                             showLetterBadge: showLetterBadge,
+                            pageMargin: pageMargin,
+                            cardSpacing: cardSpacing,
+                            cardWidth: cardWidth,
                             resolveCoverFile: widget.resolveCoverFile,
                             onOpenAlbum: widget.onOpenAlbum,
                             onQuickBurnAlbum: widget.onQuickBurnAlbum,
@@ -326,9 +334,9 @@ class _CdShelfViewState extends State<CdShelfView> {
                         },
                       ),
                       Positioned(
-                        top: 10,
-                        bottom: 14 + widget.bottomInset,
-                        right: 6,
+                        top: BurnSpace.s100,
+                        bottom: BurnSpace.s200 + widget.bottomInset,
+                        right: BurnSpace.s050,
                         child: SpineScrubber(
                           availableLetters: availableLetters,
                           activeLetter: _activeLetter,
@@ -348,6 +356,9 @@ class _ArtistShelfRow extends StatelessWidget {
   const _ArtistShelfRow({
     required this.section,
     required this.showLetterBadge,
+    required this.pageMargin,
+    required this.cardSpacing,
+    required this.cardWidth,
     required this.onOpenAlbum,
     required this.onQuickBurnAlbum,
     this.resolveCoverFile,
@@ -355,6 +366,9 @@ class _ArtistShelfRow extends StatelessWidget {
 
   final ArtistShelfSection section;
   final bool showLetterBadge;
+  final double pageMargin;
+  final double cardSpacing;
+  final double cardWidth;
   final ValueChanged<Album> onOpenAlbum;
   final ValueChanged<Album> onQuickBurnAlbum;
   final File? Function(String? coverPath)? resolveCoverFile;
@@ -367,36 +381,24 @@ class _ArtistShelfRow extends StatelessWidget {
         ArtistSectionHeader(
           artist: section.artist,
           showLetterBadge: showLetterBadge,
+          horizontalStart: pageMargin,
         ),
         Expanded(
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(left: 16, right: 48),
+            padding: EdgeInsets.only(left: pageMargin, right: 52),
             itemCount: section.albums.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 14),
+            separatorBuilder: (_, _) => SizedBox(width: cardSpacing),
             itemBuilder: (context, albumIndex) {
               final album = section.albums[albumIndex];
               return AlbumJewelCard(
                 album: album,
+                width: cardWidth,
                 coverFile: resolveCoverFile?.call(album.coverPath),
                 onTap: () => onOpenAlbum(album),
                 onLongPress: () => onQuickBurnAlbum(album),
               );
             },
-          ),
-        ),
-        // Subtle physical shelf rail divider
-        Container(
-          height: 3,
-          margin: const EdgeInsets.only(left: 16, right: 42, top: 2),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(2),
-            gradient: const LinearGradient(
-              colors: [
-                Color(0xFF282834),
-                Color(0xFF1A1A22),
-              ],
-            ),
           ),
         ),
       ],

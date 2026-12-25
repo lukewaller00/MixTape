@@ -1,40 +1,42 @@
 import 'package:flutter/material.dart';
 
+import 'burn_tokens.dart';
+
 /// Tactile stereo-cabinet, smoked-acrylic jewel case, and iridescent CD-R
 /// color tokens for BurnDrop (`docs/PRD.md` §5).
 abstract final class BurnColors {
-  // Stereo-cabinet dark backdrop & surfaces
-  static const Color cabinetBg = Color(0xFF0C0C0F);
-  static const Color cabinetSurface = Color(0xFF15151B);
-  static const Color cabinetElevated = Color(0xFF1E1E27);
-  static const Color cabinetSurfaceAlt = Color(0xFF242430);
-  static const Color cabinetBorder = Color(0xFF2D2D3A);
-  static const Color cabinetHairline = Color(0xFF22222C);
+  // Obsidian Studio dark backdrop & surfaces
+  static const Color cabinetBg = Color(0xFF09090B);
+  static const Color cabinetSurface = Color(0xFF111114);
+  static const Color cabinetElevated = Color(0xFF18181D);
+  static const Color cabinetSurfaceAlt = Color(0xFF202027);
+  static const Color cabinetBorder = Color(0xFF23232B);
+  static const Color cabinetHairline = Color(0xFF1B1B22);
 
   // Acrylic jewel-case bevels
-  static const Color jewelHighlight = Color(0x38FFFFFF);
-  static const Color jewelRim = Color(0x1EFFFFFF);
-  static const Color jewelHingeBg = Color(0xFF09090C);
-  static const Color jewelHingeRidge = Color(0xFF262632);
+  static const Color jewelHighlight = Color(0x2EFFFFFF);
+  static const Color jewelRim = Color(0x18FFFFFF);
+  static const Color jewelHingeBg = Color(0xFF0E0E12);
+  static const Color jewelHingeRidge = Color(0xFF24242D);
 
-  // Crisp high-contrast ink
-  static const Color textPrimary = Color(0xFFF5F3EE);
-  static const Color textSecondary = Color(0xFFA6A4B2);
-  static const Color textMuted = Color(0xFF6F6D7C);
+  // Crisp high-contrast ink (textMuted lightened to >=5.2:1 on cabinetBg)
+  static const Color textPrimary = Color(0xFFF4F4F5);
+  static const Color textSecondary = Color(0xFF9E9EA9);
+  static const Color textMuted = Color(0xFF848494);
 
   // Hero CD-R laser & proximity accents
   static const Color laserAmber = Color(0xFFFF682C);
   static const Color laserAmberBright = Color(0xFFFF944D);
-  static const Color laserAmberDim = Color(0x33FF682C);
-  static const Color laserCyan = Color(0xFF3BE8D6);
-  static const Color laserCyanDim = Color(0x2B3BE8D6);
+  static const Color laserAmberDim = Color(0x29FF682C);
+  static const Color laserCyan = Color(0xFF34E2D0);
+  static const Color laserCyanDim = Color(0x2234E2D0);
 
   // Metallic CD-R iridescent highlights
   static const Color cdSilverLight = Color(0xFFEAEEF5);
   static const Color cdSilverMid = Color(0xFFA4AEBD);
   static const Color cdSilverDark = Color(0xFF565E6E);
-  static const Color cdPrismCyan = Color(0xFF52F5E8);
-  static const Color cdPrismViolet = Color(0xFF9C7AFF);
+  static const Color cdPrismCyan = Color(0xFF4CEEE0);
+  static const Color cdPrismViolet = Color(0xFF9B87F5);
   static const Color cdPrismPink = Color(0xFFFF6BB5);
   static const Color cdPrismGold = Color(0xFFFFD17A);
 
@@ -147,8 +149,8 @@ abstract final class BurnTheme {
       onPrimaryContainer: Color(0xFFFFD8C4),
       secondary: BurnColors.laserCyan,
       onSecondary: Color(0xFF00201E),
-      secondaryContainer: Color(0xFF123635),
-      onSecondaryContainer: Color(0xFFBDF7F0),
+      secondaryContainer: BurnColors.cabinetSurfaceAlt,
+      onSecondaryContainer: BurnColors.textPrimary,
       tertiary: BurnColors.cdPrismViolet,
       onTertiary: Color(0xFF170B33),
       surface: BurnColors.cabinetSurface,
@@ -172,11 +174,72 @@ abstract final class BurnTheme {
       scaffoldBackgroundColor: BurnColors.cabinetBg,
     );
 
+    final semanticTextTheme = base.textTheme
+        .copyWith(
+          headlineMedium: const TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            height: 1.14,
+            letterSpacing: -0.6,
+            color: BurnColors.textPrimary,
+          ),
+          headlineSmall: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            height: 1.17,
+            letterSpacing: -0.5,
+            color: BurnColors.textPrimary,
+          ),
+          titleLarge: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            height: 1.20,
+            letterSpacing: -0.3,
+            color: BurnColors.textPrimary,
+          ),
+          titleMedium: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            height: 1.25,
+            letterSpacing: -0.2,
+            color: BurnColors.textPrimary,
+          ),
+          bodyLarge: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            height: 1.33,
+            letterSpacing: 0.0,
+            color: BurnColors.textPrimary,
+          ),
+          bodyMedium: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w400,
+            height: 1.43,
+            letterSpacing: 0.0,
+            color: BurnColors.textPrimary,
+          ),
+          bodySmall: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            height: 1.33,
+            letterSpacing: 0.1,
+            color: BurnColors.textSecondary,
+          ),
+          labelSmall: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            height: 1.20,
+            letterSpacing: 1.2,
+            color: BurnColors.textSecondary,
+          ),
+        )
+        .apply(
+          bodyColor: BurnColors.textPrimary,
+          displayColor: BurnColors.textPrimary,
+        );
+
     return base.copyWith(
-      textTheme: base.textTheme.apply(
-        bodyColor: BurnColors.textPrimary,
-        displayColor: BurnColors.textPrimary,
-      ),
+      textTheme: semanticTextTheme,
       appBarTheme: const AppBarTheme(
         backgroundColor: BurnColors.cabinetBg,
         foregroundColor: BurnColors.textPrimary,
@@ -185,7 +248,7 @@ abstract final class BurnTheme {
         centerTitle: false,
         titleTextStyle: TextStyle(
           fontSize: 20,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
           color: BurnColors.textPrimary,
         ),
@@ -195,7 +258,7 @@ abstract final class BurnTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(BurnRadius.md),
           side: const BorderSide(color: BurnColors.cabinetBorder),
         ),
       ),
@@ -203,7 +266,7 @@ abstract final class BurnTheme {
         backgroundColor: BurnColors.cabinetElevated,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(BurnRadius.lg),
           side: const BorderSide(color: BurnColors.cabinetBorder),
         ),
       ),
@@ -212,44 +275,112 @@ abstract final class BurnTheme {
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         dragHandleColor: BurnColors.cabinetBorder,
+        clipBehavior: Clip.antiAlias,
+        constraints: BoxConstraints(maxWidth: BurnLayout.sheetMaxWidth),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(BurnRadius.lg),
+          ),
           side: BorderSide(color: BurnColors.cabinetBorder),
         ),
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: BurnLayout.navBarHeight,
+        backgroundColor: BurnColors.cabinetSurface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        indicatorColor: BurnColors.laserAmber.withValues(alpha: 0.16),
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BurnRadius.pill),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const IconThemeData(color: BurnColors.laserAmber, size: 22);
+          }
+          return const IconThemeData(color: BurnColors.textMuted, size: 22);
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.1,
+              color: BurnColors.textPrimary,
+            );
+          }
+          return const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.1,
+            color: BurnColors.textMuted,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: BurnColors.cabinetSurface,
+        indicatorColor: BurnColors.laserAmber.withValues(alpha: 0.16),
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BurnRadius.pill),
+        ),
+        selectedIconTheme:
+            const IconThemeData(color: BurnColors.laserAmber, size: 22),
+        unselectedIconTheme:
+            const IconThemeData(color: BurnColors.textMuted, size: 22),
+        selectedLabelTextStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: BurnColors.textPrimary,
+        ),
+        unselectedLabelTextStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: BurnColors.textMuted,
+        ),
+      ),
+      // Do NOT hardcode backgroundColor/foregroundColor here so FilledButton
+      // uses colorScheme.primary/onPrimary and FilledButton.tonal uses
+      // colorScheme.secondaryContainer/onSecondaryContainer cleanly.
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: BurnColors.laserAmber,
-          foregroundColor: const Color(0xFF190A02),
+          minimumSize: const Size(BurnTouch.minTarget, BurnTouch.minTarget),
           textStyle: const TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 15,
-            letterSpacing: 0.2,
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+            letterSpacing: 0.1,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          padding: const EdgeInsets.symmetric(
+            horizontal: BurnSpace.s250,
+            vertical: BurnSpace.s150,
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(BurnRadius.sm),
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(BurnTouch.minTarget, BurnTouch.minTarget),
           foregroundColor: BurnColors.textPrimary,
+          backgroundColor: BurnColors.cabinetElevated.withValues(alpha: 0.5),
           side: const BorderSide(color: BurnColors.cabinetBorder),
           textStyle: const TextStyle(
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             fontSize: 14,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          padding: const EdgeInsets.symmetric(
+            horizontal: BurnSpace.s200,
+            vertical: BurnSpace.s150,
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(BurnRadius.sm),
           ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          minimumSize: const Size(BurnTouch.minTarget, BurnTouch.minTarget),
           foregroundColor: BurnColors.laserCyan,
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -271,8 +402,8 @@ abstract final class BurnTheme {
         inactiveTrackColor: BurnColors.cabinetBorder,
         thumbColor: BurnColors.textPrimary,
         overlayColor: BurnColors.laserAmberDim,
-        trackHeight: 4,
-        thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
+        trackHeight: 3,
+        thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
       ),
       dividerTheme: const DividerThemeData(
         color: BurnColors.cabinetHairline,

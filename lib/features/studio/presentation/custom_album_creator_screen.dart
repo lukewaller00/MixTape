@@ -260,15 +260,35 @@ class _CustomAlbumCreatorScreenState
 
   @override
   Widget build(BuildContext context) {
+    final pageMargin = BurnBreakpoints.pageMargin(context);
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
       backgroundColor: BurnColors.cabinetBg,
       appBar: AppBar(
-        title: const Text('NEW CUSTOM ALBUM'),
+        title: Text(
+          'NEW CUSTOM ALBUM',
+          style: BurnTextStyles.rackLabel.copyWith(
+            fontSize: 12,
+            color: BurnColors.textPrimary,
+          ),
+        ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.only(right: BurnSpace.s150),
             child: FilledButton(
               key: const Key('custom_album_save_btn'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(
+                  BurnTouch.minTarget,
+                  BurnTouch.minTarget,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: BurnSpace.s200,
+                  vertical: BurnSpace.s100,
+                ),
+                shape: const StadiumBorder(),
+              ),
               onPressed: _isBusy ? null : _saveCustomAlbum,
               child: _isBusy
                   ? const SizedBox(
@@ -281,247 +301,318 @@ class _CustomAlbumCreatorScreenState
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 36),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: BurnColors.cabinetSurface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: BurnColors.cabinetBorder),
+      body: Center(
+        child: ConstrainedBox(
+          constraints:
+              const BoxConstraints(maxWidth: BurnLayout.readingMaxWidth),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              pageMargin,
+              BurnSpace.s150,
+              pageMargin,
+              BurnSpace.s400 + bottomSafe,
             ),
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: _isBusy ? null : _pickCoverArt,
-                  child: JewelCaseArt(
-                    albumTitle: _titleController.text.isEmpty
-                        ? 'Custom Mix'
-                        : _titleController.text,
-                    artistName: _artistController.text.isEmpty
-                        ? 'Various'
-                        : _artistController.text,
-                    coverFile: _coverPath != null ? File(_coverPath!) : null,
-                    isBurnedCd: true,
-                    size: 92,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'BUILT FROM NEW DOWNLOADS',
-                        style: BurnTextStyles.rackLabel,
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Formulate a fresh album from downloaded or spliced audio files. Use Playlists to mix tracks across existing library albums.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: BurnColors.textSecondary,
-                          height: 1.35,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        key: const Key('custom_album_pick_cover_btn'),
-                        onPressed: _isBusy ? null : _pickCoverArt,
-                        icon: const Icon(Icons.image_outlined, size: 16),
-                        label: Text(
-                          _coverPath == null ? 'Add Cover Art' : 'Change Cover',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            key: const Key('custom_album_title_field'),
-            controller: _titleController,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Album Title',
-              hintText: 'e.g. Late Night Downloads Vol. 1',
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
             children: [
-              Expanded(
-                flex: 3,
-                child: TextField(
-                  key: const Key('custom_album_artist_field'),
-                  controller: _artistController,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Artist Name (A–Z Shelf)',
-                    hintText: 'e.g. Studio Sessions',
-                  ),
+              // Borderless tonal cover & intro card (no erroneous CD-R stamp)
+              Container(
+                padding: const EdgeInsets.all(BurnSpace.s200),
+                decoration: BoxDecoration(
+                  color: BurnColors.cabinetSurface,
+                  borderRadius: BorderRadius.circular(BurnRadius.md),
+                ),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: _isBusy ? null : _pickCoverArt,
+                      child: JewelCaseArt(
+                        albumTitle: _titleController.text.isEmpty
+                            ? 'Custom Mix'
+                            : _titleController.text,
+                        artistName: _artistController.text.isEmpty
+                            ? 'Various'
+                            : _artistController.text,
+                        coverFile: _coverPath != null ? File(_coverPath!) : null,
+                        isBurnedCd: false,
+                        size: 88,
+                        borderRadius: BurnRadius.sm,
+                      ),
+                    ),
+                    const SizedBox(width: BurnSpace.s200),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'CUSTOM ALBUM',
+                            style: BurnTextStyles.rackLabel.copyWith(
+                              color: BurnColors.cdPrismViolet,
+                            ),
+                          ),
+                          const SizedBox(height: BurnSpace.s050),
+                          Text(
+                            'Build a fresh album from downloaded or spliced audio files. Use Playlists for existing songs.',
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      height: 1.4,
+                                    ),
+                          ),
+                          const SizedBox(height: BurnSpace.s150),
+                          OutlinedButton.icon(
+                            key: const Key('custom_album_pick_cover_btn'),
+                            onPressed: _isBusy ? null : _pickCoverArt,
+                            icon: const Icon(Icons.image_outlined, size: 16),
+                            label: Text(
+                              _coverPath == null
+                                  ? 'Add Cover Art'
+                                  : 'Change Cover',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  key: const Key('custom_album_year_field'),
-                  controller: _yearController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Year',
-                    counterText: '',
-                  ),
+              const SizedBox(height: BurnSpace.s200),
+              TextField(
+                key: const Key('custom_album_title_field'),
+                controller: _titleController,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Album Title',
+                  hintText: 'e.g. Late Night Downloads Vol. 1',
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  key: const Key('custom_album_add_files_btn'),
-                  onPressed: _isBusy ? null : _pickDownloadedTracks,
-                  icon: const Icon(Icons.download_done_rounded, size: 18),
-                  label: const Text('Add Downloaded Files'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const Key('custom_album_open_splicer_btn'),
-                  onPressed: _isBusy ? null : () => _openSplicer(),
-                  icon: const Icon(Icons.content_cut_rounded, size: 18),
-                  label: const Text('Splice Audio'),
-                ),
-              ),
-            ],
-          ),
-          if (_statusMessage != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              _statusMessage!,
-              style: const TextStyle(color: BurnColors.statusError, fontSize: 12.5),
-            ),
-          ],
-          const SizedBox(height: 18),
-          Text(
-            'STAGED TRACKS (${_tracks.length}) • DRAG TO REORDER',
-            style: BurnTextStyles.rackLabel,
-          ),
-          const SizedBox(height: 8),
-          if (_tracks.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: BurnColors.cabinetSurface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: BurnColors.cabinetBorder),
-              ),
-              child: const Column(
+              const SizedBox(height: BurnSpace.s150),
+              Row(
                 children: [
-                  Icon(Icons.library_music_outlined,
-                      size: 36, color: BurnColors.textMuted),
-                  SizedBox(height: 8),
-                  Text(
-                    'No tracks staged yet',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      key: const Key('custom_album_artist_field'),
+                      controller: _artistController,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Artist Name (A–Z Shelf)',
+                        hintText: 'e.g. Studio Sessions',
+                      ),
+                    ),
                   ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Pick downloaded audio files from your phone or splice a recording into tracks above.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: BurnColors.textSecondary,
+                  const SizedBox(width: BurnSpace.s150),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('custom_album_year_field'),
+                      controller: _yearController,
+                      keyboardType: TextInputType.number,
+                      maxLength: 4,
+                      decoration: const InputDecoration(
+                        labelText: 'Year',
+                        counterText: '',
+                      ),
                     ),
                   ),
                 ],
               ),
-            )
-          else
-            ReorderableListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _tracks.length,
-              onReorderItem: (oldIndex, newIndex) {
-                setState(() {
-                  final item = _tracks.removeAt(oldIndex);
-                  _tracks.insert(newIndex, item);
-                });
-              },
-              itemBuilder: (context, index) {
-                final t = _tracks[index];
-                return Card(
-                  key: ValueKey('${t.sourceFilePath}#$index'),
-                  color: BurnColors.cabinetSurface,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      radius: 15,
-                      backgroundColor: BurnColors.laserAmberDim,
-                      child: Text(
-                        '${index + 1}',
-                        style: const TextStyle(
-                          color: BurnColors.laserAmber,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
+              const SizedBox(height: BurnSpace.s200),
+              // Equal-height single-line tonal + outlined track intake actions
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      key: const Key('custom_album_add_files_btn'),
+                      onPressed: _isBusy ? null : _pickDownloadedTracks,
+                      icon: const Icon(Icons.download_done_rounded, size: 18),
+                      label: const Text(
+                        'Add Files',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    title: Text(
-                      t.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      '${t.customFileName} • ${formatDuration(Duration(milliseconds: t.durationMs))}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: BurnColors.textSecondary,
-                      ),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'Splice / Trim',
-                          icon: const Icon(Icons.content_cut_rounded, size: 18),
-                          onPressed: _isBusy
-                              ? null
-                              : () => _openSplicer(
-                                    initialAudioPath: t.sourceFilePath,
-                                    replaceIndex: index,
-                                  ),
-                        ),
-                        IconButton(
-                          tooltip: 'Edit title & filename',
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          onPressed: _isBusy ? null : () => _editDraftTrack(index),
-                        ),
-                        IconButton(
-                          tooltip: 'Remove',
-                          icon: const Icon(Icons.close_rounded,
-                              size: 18, color: BurnColors.statusError),
-                          onPressed: _isBusy
-                              ? null
-                              : () => setState(() => _tracks.removeAt(index)),
-                        ),
-                      ],
                     ),
                   ),
-                );
-              },
-            ),
-        ],
+                  const SizedBox(width: BurnSpace.s150),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('custom_album_open_splicer_btn'),
+                      onPressed: _isBusy ? null : () => _openSplicer(),
+                      icon: const Icon(Icons.content_cut_rounded, size: 18),
+                      label: const Text(
+                        'Splice Audio',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_statusMessage != null) ...[
+                const SizedBox(height: BurnSpace.s150),
+                Text(
+                  _statusMessage!,
+                  style: const TextStyle(
+                    color: BurnColors.statusError,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+              const SizedBox(height: BurnSpace.s300),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'STAGED TRACKS (${_tracks.length})',
+                    style: BurnTextStyles.rackLabel,
+                  ),
+                  Text(
+                    'Drag to reorder',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: BurnColors.textMuted,
+                        ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: BurnSpace.s100),
+              if (_tracks.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(BurnSpace.s300),
+                  decoration: BoxDecoration(
+                    color: BurnColors.cabinetSurface,
+                    borderRadius: BorderRadius.circular(BurnRadius.md),
+                    border: Border.all(color: BurnColors.cabinetHairline),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.library_music_outlined,
+                        size: 36,
+                        color: BurnColors.textMuted,
+                      ),
+                      const SizedBox(height: BurnSpace.s100),
+                      Text(
+                        'No tracks staged yet',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: BurnSpace.s050),
+                      Text(
+                        'Pick downloaded audio files from your phone or splice a recording into tracks above.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _tracks.length,
+                  onReorderItem: (oldIndex, newIndex) {
+                    setState(() {
+                      final item = _tracks.removeAt(oldIndex);
+                      _tracks.insert(newIndex, item);
+                    });
+                  },
+                  itemBuilder: (context, index) {
+                    final t = _tracks[index];
+                    return Padding(
+                      key: ValueKey('${t.sourceFilePath}#$index'),
+                      padding: const EdgeInsets.only(bottom: BurnSpace.s100),
+                      child: Material(
+                        color: BurnColors.cabinetSurface,
+                        borderRadius: BorderRadius.circular(BurnRadius.sm),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                        minVerticalPadding: BurnSpace.s100,
+                        contentPadding: const EdgeInsets.only(
+                          left: BurnSpace.s150,
+                          right: BurnSpace.s050,
+                        ),
+                        leading: SizedBox(
+                          width: 24,
+                          child: Center(
+                            child: Text(
+                              '${index + 1}'.padLeft(2, '0'),
+                              style: BurnTextStyles.deckReadoutMuted,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          t.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          '${t.customFileName} · ${formatDuration(Duration(milliseconds: t.durationMs))}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PopupMenuButton<String>(
+                              constraints: const BoxConstraints(
+                                minWidth: BurnTouch.minTarget,
+                                minHeight: BurnTouch.minTarget,
+                              ),
+                              enabled: !_isBusy,
+                              icon: const Icon(
+                                Icons.more_vert_rounded,
+                                size: 20,
+                                color: BurnColors.textSecondary,
+                              ),
+                              onSelected: (choice) {
+                                if (choice == 'splice') {
+                                  _openSplicer(
+                                    initialAudioPath: t.sourceFilePath,
+                                    replaceIndex: index,
+                                  );
+                                } else if (choice == 'edit') {
+                                  _editDraftTrack(index);
+                                } else if (choice == 'remove') {
+                                  setState(() => _tracks.removeAt(index));
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'splice',
+                                  child: Text('Splice / Trim'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: Text('Edit Title & Filename'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'remove',
+                                  child: Text(
+                                    'Remove',
+                                    style:
+                                        TextStyle(color: BurnColors.statusError),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            ReorderableDragStartListener(
+                              index: index,
+                              child: const Padding(
+                                padding: EdgeInsets.only(right: BurnSpace.s100),
+                                child: Icon(
+                                  Icons.drag_handle_rounded,
+                                  size: 20,
+                                  color: BurnColors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

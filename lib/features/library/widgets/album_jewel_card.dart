@@ -14,7 +14,7 @@ class AlbumJewelCard extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     this.coverFile,
-    this.width = 148,
+    this.width = 144,
   });
 
   final Album album;
@@ -36,7 +36,7 @@ class AlbumJewelCard extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           key: Key('album_card_${album.id}'),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(BurnRadius.sm),
           onTap: () {
             BurnHaptics.tap();
             onTap();
@@ -57,54 +57,56 @@ class AlbumJewelCard extends StatelessWidget {
                 coverFile: coverFile,
                 isBurnedCd: album.isBurnedCd,
                 size: width,
+                borderRadius: BurnRadius.sm,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: BurnSpace.s100),
               Text(
                 album.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: BurnColors.textPrimary,
                   letterSpacing: -0.1,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: BurnSpace.s050),
               Text(
-                subtitleParts.join(' • '),
+                subtitleParts.join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: BurnColors.textSecondary,
-                ),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               if (album.isBurnedCd) ...[
-                const SizedBox(height: 3),
+                const SizedBox(height: BurnSpace.s050),
                 CdrProvenanceBadge(
                   burnedFromName: album.burnedFromName,
                   burnedAt: album.burnedAt,
                   compact: true,
                 ),
               ] else if (album.isCustom) ...[
-                const SizedBox(height: 3),
+                const SizedBox(height: BurnSpace.s050),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: BurnSpace.s075,
+                    vertical: BurnSpace.s025,
+                  ),
                   decoration: BoxDecoration(
-                    color: BurnColors.laserCyanDim,
-                    borderRadius: BorderRadius.circular(5),
+                    color: BurnColors.cdPrismViolet.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(BurnRadius.pill),
                     border: Border.all(
-                      color: BurnColors.laserCyan.withValues(alpha: 0.45),
+                      color: BurnColors.cdPrismViolet.withValues(alpha: 0.42),
+                      width: 0.8,
                     ),
                   ),
                   child: const Text(
-                    'CUSTOM ALBUM',
+                    'CUSTOM',
                     style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
-                      color: BurnColors.laserCyan,
+                      color: BurnColors.cdPrismViolet,
                     ),
                   ),
                 ),
@@ -123,66 +125,56 @@ class ArtistSectionHeader extends StatelessWidget {
     super.key,
     required this.artist,
     required this.showLetterBadge,
+    this.horizontalStart = BurnSpace.s200,
   });
 
   final Artist artist;
   final bool showLetterBadge;
+  final double horizontalStart;
 
   @override
   Widget build(BuildContext context) {
     final cdLabel = artist.albumCount == 1 ? '1 CD' : '${artist.albumCount} CDs';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 44, 10),
+      padding: EdgeInsets.fromLTRB(
+        horizontalStart,
+        BurnSpace.s300,
+        BurnSpace.s600,
+        BurnSpace.s150,
+      ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: [
           if (showLetterBadge) ...[
-            Container(
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: BurnColors.laserAmberDim,
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(
-                  color: BurnColors.laserAmber.withValues(alpha: 0.65),
-                ),
-              ),
+            SizedBox(
+              width: 20,
               child: Text(
                 artist.spineSection,
                 style: const TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w800,
                   color: BurnColors.laserAmber,
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: BurnSpace.s100),
           ],
           Expanded(
             child: Text(
               artist.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
-                color: BurnColors.textPrimary,
-              ),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: BurnColors.cabinetSurface,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: BurnColors.cabinetBorder),
-            ),
-            child: Text(
-              cdLabel,
-              style: BurnTextStyles.deckReadoutMuted.copyWith(fontSize: 11),
+          const SizedBox(width: BurnSpace.s100),
+          Text(
+            cdLabel,
+            style: BurnTextStyles.deckReadoutMuted.copyWith(
+              fontSize: 12,
+              color: BurnColors.textMuted,
             ),
           ),
         ],

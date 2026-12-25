@@ -20,7 +20,14 @@ class PlaylistTrackPickerSheet extends StatefulWidget {
 
 class _PlaylistTrackPickerSheetState extends State<PlaylistTrackPickerSheet> {
   final Set<String> _selectedTrackIds = {};
+  final _searchCtrl = TextEditingController();
   String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +40,7 @@ class _PlaylistTrackPickerSheetState extends State<PlaylistTrackPickerSheet> {
       }
       return detail.tracks.any((t) => t.title.toLowerCase().contains(q));
     }).toList();
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
 
     return DraggableScrollableSheet(
       expand: false,
@@ -40,47 +48,75 @@ class _PlaylistTrackPickerSheetState extends State<PlaylistTrackPickerSheet> {
       maxChildSize: 0.94,
       minChildSize: 0.45,
       builder: (context, scrollController) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+        padding: const EdgeInsets.symmetric(horizontal: BurnSpace.s250),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('ADD SONGS FROM LIBRARY',
-                          style: BurnTextStyles.rackLabel),
-                      SizedBox(height: 2),
-                      Text(
-                        'Pick Tracks Across Albums',
-                        style: TextStyle(
-                            fontSize: 19, fontWeight: FontWeight.w800),
-                      ),
-                    ],
+            Padding(
+              padding: const EdgeInsets.only(bottom: BurnSpace.s150),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'ADD SONGS FROM LIBRARY',
+                          style: BurnTextStyles.rackLabel,
+                        ),
+                        const SizedBox(height: BurnSpace.s025),
+                        Text(
+                          'Pick Tracks Across Albums',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                FilledButton(
-                  key: const Key('picker_add_selected_btn'),
-                  onPressed: _selectedTrackIds.isEmpty
-                      ? null
-                      : () => Navigator.of(context)
-                          .pop(_selectedTrackIds.toList(growable: false)),
-                  child: Text('Add (${_selectedTrackIds.length})'),
-                ),
-              ],
+                  const SizedBox(width: BurnSpace.s150),
+                  FilledButton(
+                    key: const Key('picker_add_selected_btn'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(
+                        BurnTouch.minTarget,
+                        BurnTouch.minTarget,
+                      ),
+                      disabledBackgroundColor: BurnColors.cabinetSurfaceAlt,
+                      disabledForegroundColor: BurnColors.textMuted,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: _selectedTrackIds.isEmpty
+                        ? null
+                        : () => Navigator.of(context)
+                            .pop(_selectedTrackIds.toList(growable: false)),
+                    child: Text('Add (${_selectedTrackIds.length})'),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 10),
             TextField(
               key: const Key('playlist_picker_search_field'),
+              controller: _searchCtrl,
               onChanged: (v) => setState(() => _searchQuery = v),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search_rounded),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Clear search',
+                        constraints: const BoxConstraints(
+                          minWidth: BurnTouch.minTarget,
+                          minHeight: BurnTouch.minTarget,
+                        ),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      )
+                    : null,
                 hintText: 'Filter by artist, album, or track',
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: BurnSpace.s150),
             Expanded(
               child: filteredAlbums.isEmpty
                   ? const Center(
@@ -91,28 +127,72 @@ class _PlaylistTrackPickerSheetState extends State<PlaylistTrackPickerSheet> {
                     )
                   : ListView.builder(
                       controller: scrollController,
+                      padding: EdgeInsets.only(
+                        bottom: bottomSafe + BurnSpace.s300,
+                      ),
                       itemCount: filteredAlbums.length,
                       itemBuilder: (context, idx) {
                         final detail = filteredAlbums[idx];
+                        final albumTrackIds =
+                            detail.tracks.map((t) => t.id).toSet();
+                        final allSelected = albumTrackIds.isNotEmpty &&
+                            albumTrackIds.every(_selectedTrackIds.contains);
+
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Padding(
-                              padding: const EdgeInsets.only(top: 10, bottom: 4),
-                              child: Text(
-                                '${detail.artist.name} — ${detail.album.title}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: BurnColors.laserAmber,
-                                  fontSize: 13,
-                                ),
+                              padding: const EdgeInsets.only(
+                                top: BurnSpace.s200,
+                                bottom: BurnSpace.s050,
+                              ),
+                              child: Row(
+                                children: [
+                                  JewelCaseArt(
+                                    albumTitle: detail.album.title,
+                                    artistName: detail.artist.name,
+                                    size: 32,
+                                    borderRadius: 6,
+                                  ),
+                                  const SizedBox(width: BurnSpace.s150),
+                                  Expanded(
+                                    child: Text(
+                                      '${detail.artist.name} — ${detail.album.title}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: BurnColors.laserAmber,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      setState(() {
+                                        if (allSelected) {
+                                          _selectedTrackIds
+                                              .removeAll(albumTrackIds);
+                                        } else {
+                                          _selectedTrackIds
+                                              .addAll(albumTrackIds);
+                                        }
+                                      });
+                                    },
+                                    child: Text(
+                                      allSelected ? 'Clear' : 'Select All',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             for (final track in detail.tracks)
                               CheckboxListTile(
                                 key: Key('picker_track_${track.id}'),
-                                dense: true,
+                                dense: false,
                                 contentPadding: EdgeInsets.zero,
+                                activeColor: BurnColors.laserAmber,
                                 value: _selectedTrackIds.contains(track.id),
                                 onChanged: (checked) {
                                   setState(() {
@@ -130,9 +210,8 @@ class _PlaylistTrackPickerSheetState extends State<PlaylistTrackPickerSheet> {
                                 ),
                                 subtitle: Text(
                                   formatDuration(track.duration),
-                                  style: const TextStyle(
-                                      color: BurnColors.textMuted,
-                                      fontSize: 11.5),
+                                  style: BurnTextStyles.deckReadoutMuted
+                                      .copyWith(color: BurnColors.textMuted),
                                 ),
                               ),
                           ],
@@ -181,9 +260,9 @@ class _AddTrackToPlaylistSheetState extends State<AddTrackToPlaylistSheet> {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
+        left: BurnSpace.s250,
+        right: BurnSpace.s250,
+        bottom: BurnLayout.modalBottomPadding(context),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -191,14 +270,14 @@ class _AddTrackToPlaylistSheetState extends State<AddTrackToPlaylistSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('ADD TO PLAYLIST', style: BurnTextStyles.rackLabel),
-            const SizedBox(height: 4),
+            const SizedBox(height: BurnSpace.s050),
             Text(
               widget.track.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: BurnSpace.s200),
             Row(
               children: [
                 Expanded(
@@ -210,7 +289,7 @@ class _AddTrackToPlaylistSheetState extends State<AddTrackToPlaylistSheet> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: BurnSpace.s100),
                 FilledButton(
                   key: const Key('quick_playlist_create_btn'),
                   onPressed: _busy
@@ -227,13 +306,15 @@ class _AddTrackToPlaylistSheetState extends State<AddTrackToPlaylistSheet> {
               ],
             ),
             if (widget.playlists.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              const Divider(),
+              const SizedBox(height: BurnSpace.s200),
               for (final pl in widget.playlists)
                 ListTile(
+                  minVerticalPadding: BurnSpace.s100,
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.queue_music_rounded,
-                      color: BurnColors.laserCyan),
+                  leading: const Icon(
+                    Icons.queue_music_rounded,
+                    color: BurnColors.laserCyan,
+                  ),
                   title: Text(pl.name),
                   subtitle: Text('${pl.trackCount} songs'),
                   onTap: _busy

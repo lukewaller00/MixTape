@@ -101,17 +101,37 @@ class PlaylistsView extends ConsumerWidget {
     final storage = ref.watch(libraryStorageProvider);
     final playback =
         ref.watch(playbackStateProvider).valueOrNull ?? const BurnPlaybackState();
-    final effectiveBottomInset = playback.hasTrack ? 96.0 : bottomInset;
+    final effectiveBottomInset = BurnLayout.miniPlayerClearance(
+      context,
+      hasTrack: playback.hasTrack,
+    );
+    final windowClass = BurnBreakpoints.of(context);
+    final pageMargin = BurnBreakpoints.pageMargin(context);
 
     return Scaffold(
       backgroundColor: BurnColors.cabinetBg,
       appBar: AppBar(
-        title: const Text('PLAYLISTS'),
+        titleSpacing: pageMargin,
+        title: Text(
+          'Playlists',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: EdgeInsets.only(right: pageMargin),
             child: FilledButton.icon(
               key: const Key('create_playlist_btn'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(
+                  BurnTouch.minTarget,
+                  BurnTouch.minTarget,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: BurnSpace.s200,
+                  vertical: BurnSpace.s100,
+                ),
+                shape: const StadiumBorder(),
+              ),
               onPressed: () => _showPlaylistDialog(context, ref),
               icon: const Icon(Icons.playlist_add_rounded, size: 18),
               label: const Text('New Playlist'),
@@ -133,125 +153,161 @@ class PlaylistsView extends ConsumerWidget {
           if (playlists.isEmpty) {
             return Center(
               child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 68,
-                      height: 68,
-                      decoration: BoxDecoration(
-                        color: BurnColors.laserCyanDim,
-                        borderRadius: BorderRadius.circular(18),
+                padding: const EdgeInsets.all(BurnSpace.s300),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: BurnSpace.s800,
+                        height: BurnSpace.s800,
+                        decoration: BoxDecoration(
+                          color: BurnColors.laserCyanDim,
+                          borderRadius: BorderRadius.circular(BurnRadius.md),
+                        ),
+                        child: const Icon(
+                          Icons.queue_music_rounded,
+                          size: 32,
+                          color: BurnColors.laserCyan,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.queue_music_rounded,
-                        size: 36,
-                        color: BurnColors.laserCyan,
+                      const SizedBox(height: BurnSpace.s200),
+                      Text(
+                        'No Playlists Yet',
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'No Playlists Yet',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Mix favorite tracks from different albums in your library into custom playback lists.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: BurnColors.textSecondary,
-                        height: 1.4,
+                      const SizedBox(height: BurnSpace.s100),
+                      Text(
+                        'Mix favorite tracks from different albums in your library into custom playback lists.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: BurnColors.textSecondary,
+                            ),
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    FilledButton.icon(
-                      key: const Key('empty_create_playlist_btn'),
-                      onPressed: () => _showPlaylistDialog(context, ref),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Create First Playlist'),
-                    ),
-                  ],
+                      const SizedBox(height: BurnSpace.s300),
+                      FilledButton.icon(
+                        key: const Key('empty_create_playlist_btn'),
+                        onPressed: () => _showPlaylistDialog(context, ref),
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Create First Playlist'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
           }
 
-          return ListView.separated(
-            key: const Key('playlists_list'),
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + effectiveBottomInset),
-            itemCount: playlists.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final pl = playlists[index];
-              File? coverFile;
-              if (pl.coverPath != null && pl.coverPath!.isNotEmpty) {
-                try {
-                  coverFile = storage.resolveLibraryFile(pl.coverPath!);
-                } catch (_) {}
-              }
+          Widget buildPlaylistTile(Playlist pl) {
+            File? coverFile;
+            if (pl.coverPath != null && pl.coverPath!.isNotEmpty) {
+              try {
+                coverFile = storage.resolveLibraryFile(pl.coverPath!);
+              } catch (_) {}
+            }
 
-              return Card(
-                key: Key('playlist_card_${pl.id}'),
-                color: BurnColors.cabinetSurface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: const BorderSide(color: BurnColors.cabinetBorder),
+            return ListTile(
+              key: Key('playlist_card_${pl.id}'),
+              minVerticalPadding: BurnSpace.s100,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: windowClass == WindowClass.compact
+                    ? pageMargin
+                    : BurnSpace.s150,
+                vertical: BurnSpace.s100,
+              ),
+              leading: JewelCaseArt(
+                albumTitle: pl.name,
+                artistName: 'Playlist',
+                coverFile: coverFile,
+                size: 56,
+                borderRadius: BurnRadius.xs,
+              ),
+              title: Text(
+                pl.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              subtitle: Text(
+                '${pl.trackCount} ${pl.trackCount == 1 ? 'song' : 'songs'}'
+                '${pl.description != null ? ' · ${pl.description}' : ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              trailing: PopupMenuButton<String>(
+                constraints: const BoxConstraints(
+                  minWidth: BurnTouch.minTarget,
+                  minHeight: BurnTouch.minTarget,
                 ),
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  leading: JewelCaseArt(
-                    albumTitle: pl.name,
-                    artistName: 'Playlist',
-                    coverFile: coverFile,
-                    size: 56,
-                    borderRadius: 8,
-                  ),
-                  title: Text(
-                    pl.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                icon: const Icon(
+                  Icons.more_vert_rounded,
+                  size: 20,
+                  color: BurnColors.textSecondary,
+                ),
+                onSelected: (choice) async {
+                  if (choice == 'rename') {
+                    await _showPlaylistDialog(context, ref, existing: pl);
+                  } else if (choice == 'delete') {
+                    await ref
+                        .read(playlistRepositoryProvider)
+                        .deletePlaylist(pl.id);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text(
+                      'Delete',
+                      style: TextStyle(color: BurnColors.statusError),
                     ),
                   ),
-                  subtitle: Text(
-                    '${pl.trackCount} ${pl.trackCount == 1 ? 'song' : 'songs'}'
-                    '${pl.description != null ? ' • ${pl.description}' : ''}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: BurnColors.textSecondary),
-                  ),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (choice) async {
-                      if (choice == 'rename') {
-                        await _showPlaylistDialog(context, ref, existing: pl);
-                      } else if (choice == 'delete') {
-                        await ref
-                            .read(playlistRepositoryProvider)
-                            .deletePlaylist(pl.id);
-                      }
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'rename', child: Text('Rename')),
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Text(
-                          'Delete',
-                          style: TextStyle(color: BurnColors.statusError),
-                        ),
-                      ),
-                    ],
-                  ),
-                  onTap: () {
-                    BurnHaptics.tap();
-                    unawaited(context.push(BurnRoutes.playlistDetail(pl.id)));
-                  },
-                ),
-              );
-            },
+                ],
+              ),
+              onTap: () {
+                BurnHaptics.tap();
+                unawaited(context.push(BurnRoutes.playlistDetail(pl.id)));
+              },
+            );
+          }
+
+          if (windowClass != WindowClass.compact) {
+            return GridView.builder(
+              key: const Key('playlists_list'),
+              padding: EdgeInsets.fromLTRB(
+                pageMargin,
+                BurnSpace.s150,
+                pageMargin,
+                BurnSpace.s300 + effectiveBottomInset,
+              ),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: BurnSpace.s200,
+                crossAxisSpacing: BurnSpace.s200,
+                mainAxisExtent: 84,
+              ),
+              itemCount: playlists.length,
+              itemBuilder: (context, index) => Material(
+                color: BurnColors.cabinetSurface,
+                borderRadius: BorderRadius.circular(BurnRadius.md),
+                clipBehavior: Clip.antiAlias,
+                child: Center(child: buildPlaylistTile(playlists[index])),
+              ),
+            );
+          }
+
+          return ListView.builder(
+            key: const Key('playlists_list'),
+            padding: EdgeInsets.fromLTRB(
+              0,
+              BurnSpace.s100,
+              0,
+              BurnSpace.s300 + effectiveBottomInset,
+            ),
+            itemCount: playlists.length,
+            itemBuilder: (context, index) => buildPlaylistTile(playlists[index]),
           );
         },
       ),

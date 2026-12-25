@@ -288,17 +288,36 @@ class _AudioSplicerScreenState extends ConsumerState<AudioSplicerScreen> {
   Widget build(BuildContext context) {
     final durationMs = (_analysis?.durationMs ?? 0).toDouble();
     final segmentCount = _splitPointsMs.length + 1;
+    final pageMargin = BurnBreakpoints.pageMargin(context);
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       backgroundColor: BurnColors.cabinetBg,
       appBar: AppBar(
-        title: const Text('AUDIO SPLICER & FX'),
+        title: Text(
+          'AUDIO SPLICER & FX',
+          style: BurnTextStyles.rackLabel.copyWith(
+            fontSize: 12,
+            color: BurnColors.textPrimary,
+          ),
+        ),
         actions: [
           if (_analysis != null)
             Padding(
-              padding: const EdgeInsets.only(right: 12),
+              padding: const EdgeInsets.only(right: BurnSpace.s150),
               child: FilledButton(
                 key: const Key('splicer_export_btn'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(
+                    BurnTouch.minTarget,
+                    BurnTouch.minTarget,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: BurnSpace.s200,
+                    vertical: BurnSpace.s100,
+                  ),
+                  shape: const StadiumBorder(),
+                ),
                 onPressed: _isRendering ? null : _exportClips,
                 child: _isRendering
                     ? const SizedBox(
@@ -306,227 +325,284 @@ class _AudioSplicerScreenState extends ConsumerState<AudioSplicerScreen> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Text(segmentCount > 1
-                        ? 'Export $segmentCount Clips'
-                        : 'Export Clip'),
+                    : Text(
+                        segmentCount > 1
+                            ? 'Export $segmentCount Clips'
+                            : 'Export Clip',
+                      ),
               ),
             ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
-        children: [
-          OutlinedButton.icon(
-            key: const Key('splicer_pick_file_btn'),
-            onPressed: (_isAnalyzing || _isRendering) ? null : _pickAudioFile,
-            icon: const Icon(Icons.audio_file_rounded),
-            label: Text(
-              _filePath == null
-                  ? 'Select Downloaded Audio File'
-                  : 'Source: ${p.basename(_filePath!)}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+      body: Center(
+        child: ConstrainedBox(
+          constraints:
+              const BoxConstraints(maxWidth: BurnLayout.readingMaxWidth),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              pageMargin,
+              BurnSpace.s150,
+              pageMargin,
+              BurnSpace.s400 + bottomSafe,
             ),
-          ),
-          if (_isAnalyzing) ...[
-            const SizedBox(height: 36),
-            const Center(
-              child: Column(
-                children: [
-                  CircularProgressIndicator(color: BurnColors.laserAmber),
-                  SizedBox(height: 12),
-                  Text('Decoding waveform envelope…'),
-                ],
-              ),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _error!,
-              style: const TextStyle(color: BurnColors.statusError, fontSize: 12.5),
-            ),
-          ],
-          if (_analysis != null) ...[
-            const SizedBox(height: 16),
-            // Waveform Timeline
-            Container(
-              height: 132,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-              decoration: BoxDecoration(
-                color: BurnColors.cabinetSurface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: BurnColors.cabinetBorder),
-              ),
-              child: LayoutBuilder(
-                builder: (context, constraints) => GestureDetector(
-                  onTapDown: (details) {
-                    if (durationMs <= 0) return;
-                    final frac =
-                        (details.localPosition.dx / constraints.maxWidth)
-                            .clamp(0.0, 1.0);
-                    setState(() => _playheadMs = frac * durationMs);
-                  },
-                  child: CustomPaint(
-                    size: Size(constraints.maxWidth, constraints.maxHeight),
-                    painter: _WaveformPainter(
-                      peaks: _analysis!.waveformPeaks,
-                      durationMs: durationMs,
-                      startMs: _startMs,
-                      endMs: _endMs,
-                      playheadMs: _playheadMs,
-                      splitPointsMs: _splitPointsMs,
-                    ),
-                  ),
+            children: [
+              OutlinedButton.icon(
+                key: const Key('splicer_pick_file_btn'),
+                onPressed: (_isAnalyzing || _isRendering) ? null : _pickAudioFile,
+                icon: const Icon(Icons.audio_file_rounded, size: 18),
+                label: Text(
+                  _filePath == null
+                      ? 'Select Downloaded Audio File'
+                      : 'Source: ${p.basename(_filePath!)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            // Trim Range Slider
-            RangeSlider(
-              key: const Key('splicer_trim_slider'),
-              values: RangeValues(
-                _startMs.clamp(0, durationMs),
-                _endMs.clamp(0, durationMs),
-              ),
-              min: 0,
-              max: math.max(1000, durationMs),
-              activeColor: BurnColors.laserAmber,
-              inactiveColor: BurnColors.cabinetBorder,
-              onChanged: (values) {
-                if (values.end - values.start < 500) return;
-                setState(() {
-                  _startMs = values.start;
-                  _endMs = values.end;
-                  if (_playheadMs < _startMs) _playheadMs = _startMs;
-                  if (_playheadMs > _endMs) _playheadMs = _endMs;
-                });
-              },
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'IN ${formatDuration(Duration(milliseconds: _startMs.round()))}',
-                  style: BurnTextStyles.deckReadoutMuted,
-                ),
-                Text(
-                  'CLIP ${formatDuration(Duration(milliseconds: (_endMs - _startMs).round()))}',
-                  style: BurnTextStyles.deckReadout.copyWith(
-                    color: BurnColors.laserCyan,
-                  ),
-                ),
-                Text(
-                  'OUT ${formatDuration(Duration(milliseconds: _endMs.round()))}',
-                  style: BurnTextStyles.deckReadoutMuted,
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    key: const Key('splicer_preview_btn'),
-                    onPressed: _togglePreview,
-                    icon: Icon(
-                      _isPreviewPlaying
-                          ? Icons.stop_rounded
-                          : Icons.play_arrow_rounded,
-                    ),
-                    label: Text(_isPreviewPlaying ? 'Stop Preview' : 'Preview Trim'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('splicer_add_split_btn'),
-                    onPressed: _addSplitAtPlayhead,
-                    icon: const Icon(Icons.call_split_rounded, size: 18),
-                    label: const Text('Split at Playhead'),
+              if (_isAnalyzing) ...[
+                const SizedBox(height: BurnSpace.s400),
+                const Center(
+                  child: Column(
+                    children: [
+                      CircularProgressIndicator(color: BurnColors.laserAmber),
+                      SizedBox(height: BurnSpace.s150),
+                      Text('Decoding waveform envelope…'),
+                    ],
                   ),
                 ),
               ],
-            ),
-            if (_splitPointsMs.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (var i = 0; i < _splitPointsMs.length; i++)
-                    InputChip(
-                      label: Text(
-                        'Split ${formatDuration(Duration(milliseconds: _splitPointsMs[i]))}',
+              if (_error != null) ...[
+                const SizedBox(height: BurnSpace.s150),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: BurnColors.statusError,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+              if (_analysis != null) ...[
+                const SizedBox(height: BurnSpace.s200),
+                // Waveform Timeline
+                Container(
+                  height: 136,
+                  padding: const EdgeInsets.all(BurnSpace.s150),
+                  decoration: BoxDecoration(
+                    color: BurnColors.cabinetSurface,
+                    borderRadius: BorderRadius.circular(BurnRadius.md),
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => GestureDetector(
+                      onTapDown: (details) {
+                        if (durationMs <= 0) return;
+                        final frac =
+                            (details.localPosition.dx / constraints.maxWidth)
+                                .clamp(0.0, 1.0);
+                        setState(() => _playheadMs = frac * durationMs);
+                      },
+                      child: CustomPaint(
+                        size: Size(constraints.maxWidth, constraints.maxHeight),
+                        painter: _WaveformPainter(
+                          peaks: _analysis!.waveformPeaks,
+                          durationMs: durationMs,
+                          startMs: _startMs,
+                          endMs: _endMs,
+                          playheadMs: _playheadMs,
+                          splitPointsMs: _splitPointsMs,
+                        ),
                       ),
-                      onDeleted: () =>
-                          setState(() => _splitPointsMs.removeAt(i)),
                     ),
+                  ),
+                ),
+                const SizedBox(height: BurnSpace.s100),
+                // Trim Range Slider aligned cleanly with IN / CLIP / OUT readouts
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    overlayShape: const RoundSliderOverlayShape(
+                      overlayRadius: 14,
+                    ),
+                    activeTrackColor: BurnColors.laserAmber,
+                    inactiveTrackColor: BurnColors.cabinetBorder,
+                  ),
+                  child: RangeSlider(
+                    key: const Key('splicer_trim_slider'),
+                    values: RangeValues(
+                      _startMs.clamp(0, durationMs),
+                      _endMs.clamp(0, durationMs),
+                    ),
+                    min: 0,
+                    max: math.max(1000, durationMs),
+                    onChanged: (values) {
+                      if (values.end - values.start < 500) return;
+                      setState(() {
+                        _startMs = values.start;
+                        _endMs = values.end;
+                        if (_playheadMs < _startMs) _playheadMs = _startMs;
+                        if (_playheadMs > _endMs) _playheadMs = _endMs;
+                      });
+                    },
+                  ),
+                ),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: BurnSpace.s150),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'IN ${formatDuration(Duration(milliseconds: _startMs.round()))}',
+                        style: BurnTextStyles.deckReadoutMuted,
+                      ),
+                      Text(
+                        'CLIP ${formatDuration(Duration(milliseconds: (_endMs - _startMs).round()))}',
+                        style: BurnTextStyles.deckReadout.copyWith(
+                          color: BurnColors.laserCyan,
+                        ),
+                      ),
+                      Text(
+                        'OUT ${formatDuration(Duration(milliseconds: _endMs.round()))}',
+                        style: BurnTextStyles.deckReadoutMuted,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: BurnSpace.s200),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        key: const Key('splicer_preview_btn'),
+                        onPressed: _togglePreview,
+                        icon: Icon(
+                          _isPreviewPlaying
+                              ? Icons.stop_rounded
+                              : Icons.play_arrow_rounded,
+                        ),
+                        label: Text(
+                          _isPreviewPlaying ? 'Stop Preview' : 'Preview Trim',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: BurnSpace.s150),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('splicer_add_split_btn'),
+                        onPressed: _addSplitAtPlayhead,
+                        icon: const Icon(Icons.call_split_rounded, size: 18),
+                        label: const Text(
+                          'Split at Playhead',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_splitPointsMs.isNotEmpty) ...[
+                  const SizedBox(height: BurnSpace.s150),
+                  Wrap(
+                    spacing: BurnSpace.s100,
+                    runSpacing: BurnSpace.s075,
+                    children: [
+                      for (var i = 0; i < _splitPointsMs.length; i++)
+                        InputChip(
+                          label: Text(
+                            'Split ${formatDuration(Duration(milliseconds: _splitPointsMs[i]))}',
+                          ),
+                          onDeleted: () =>
+                              setState(() => _splitPointsMs.removeAt(i)),
+                        ),
+                    ],
+                  ),
                 ],
-              ),
-            ],
-            const SizedBox(height: 16),
-            const Text('AUDIO EFFECTS', style: BurnTextStyles.rackLabel),
-            const SizedBox(height: 6),
-            _EffectSliderRow(
-              key: const Key('splicer_fade_in_slider'),
-              label: 'Fade In',
-              valueLabel: '${_fadeInSec.toStringAsFixed(1)} s',
-              value: _fadeInSec,
-              min: 0,
-              max: 10,
-              onChanged: (v) => setState(() => _fadeInSec = v),
-            ),
-            _EffectSliderRow(
-              key: const Key('splicer_fade_out_slider'),
-              label: 'Fade Out',
-              valueLabel: '${_fadeOutSec.toStringAsFixed(1)} s',
-              value: _fadeOutSec,
-              min: 0,
-              max: 10,
-              onChanged: (v) => setState(() => _fadeOutSec = v),
-            ),
-            _EffectSliderRow(
-              key: const Key('splicer_gain_slider'),
-              label: 'Gain (Soft Limiter)',
-              valueLabel:
-                  '${_gainDb >= 0 ? '+' : ''}${_gainDb.toStringAsFixed(1)} dB',
-              value: _gainDb,
-              min: -12,
-              max: 12,
-              onChanged: (v) => setState(() => _gainDb = v),
-            ),
-            const SizedBox(height: 12),
-            const Text('OUTPUT FORMAT', style: BurnTextStyles.rackLabel),
-            const SizedBox(height: 8),
-            SegmentedButton<String>(
-              key: const Key('splicer_format_toggle'),
-              segments: const [
-                ButtonSegment(value: 'm4a', label: Text('M4A (AAC 192k)')),
-                ButtonSegment(value: 'wav', label: Text('WAV (16-bit PCM)')),
+                const SizedBox(height: BurnSpace.s300),
+                const Text('AUDIO EFFECTS', style: BurnTextStyles.rackLabel),
+                const SizedBox(height: BurnSpace.s100),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(
+                    BurnSpace.s200,
+                    BurnSpace.s200,
+                    BurnSpace.s200,
+                    BurnSpace.s100,
+                  ),
+                  decoration: BoxDecoration(
+                    color: BurnColors.cabinetSurface,
+                    borderRadius: BorderRadius.circular(BurnRadius.md),
+                  ),
+                  child: Column(
+                    children: [
+                      _EffectSliderRow(
+                        key: const Key('splicer_fade_in_slider'),
+                        label: 'Fade In',
+                        valueLabel: '${_fadeInSec.toStringAsFixed(1)} s',
+                        value: _fadeInSec,
+                        min: 0,
+                        max: 10,
+                        onChanged: (v) => setState(() => _fadeInSec = v),
+                      ),
+                      const SizedBox(height: BurnSpace.s100),
+                      _EffectSliderRow(
+                        key: const Key('splicer_fade_out_slider'),
+                        label: 'Fade Out',
+                        valueLabel: '${_fadeOutSec.toStringAsFixed(1)} s',
+                        value: _fadeOutSec,
+                        min: 0,
+                        max: 10,
+                        onChanged: (v) => setState(() => _fadeOutSec = v),
+                      ),
+                      const SizedBox(height: BurnSpace.s100),
+                      _EffectSliderRow(
+                        key: const Key('splicer_gain_slider'),
+                        label: 'Gain (Soft Limiter)',
+                        valueLabel:
+                            '${_gainDb >= 0 ? '+' : ''}${_gainDb.toStringAsFixed(1)} dB',
+                        value: _gainDb,
+                        min: -12,
+                        max: 12,
+                        onChanged: (v) => setState(() => _gainDb = v),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: BurnSpace.s300),
+                const Text('OUTPUT FORMAT', style: BurnTextStyles.rackLabel),
+                const SizedBox(height: BurnSpace.s100),
+                SegmentedButton<String>(
+                  key: const Key('splicer_format_toggle'),
+                  segments: const [
+                    ButtonSegment(value: 'm4a', label: Text('M4A (AAC 192k)')),
+                    ButtonSegment(
+                      value: 'wav',
+                      label: Text('WAV (16-bit PCM)'),
+                    ),
+                  ],
+                  selected: {_outputFormat},
+                  onSelectionChanged: (sel) {
+                    setState(() => _outputFormat = sel.first);
+                  },
+                ),
+                const SizedBox(height: BurnSpace.s200),
+                TextField(
+                  key: const Key('splicer_title_field'),
+                  controller: _titleController,
+                  decoration: const InputDecoration(
+                    labelText: 'Export Track Title',
+                  ),
+                ),
+                const SizedBox(height: BurnSpace.s150),
+                TextField(
+                  key: const Key('splicer_filename_field'),
+                  controller: _fileStemController,
+                  decoration: InputDecoration(
+                    labelText: 'Export File Name',
+                    suffixText: '.$_outputFormat',
+                  ),
+                ),
               ],
-              selected: {_outputFormat},
-              onSelectionChanged: (sel) {
-                setState(() => _outputFormat = sel.first);
-              },
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              key: const Key('splicer_title_field'),
-              controller: _titleController,
-              decoration: const InputDecoration(labelText: 'Export Track Title'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('splicer_filename_field'),
-              controller: _fileStemController,
-              decoration: InputDecoration(
-                labelText: 'Export File Name',
-                suffixText: '.$_outputFormat',
-              ),
-            ),
-          ],
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

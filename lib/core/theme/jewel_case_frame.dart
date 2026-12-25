@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'album_palette.dart';
 import 'burn_theme.dart';
 import 'formatters.dart';
 
@@ -19,7 +20,7 @@ class JewelCaseArt extends StatelessWidget {
     this.isBurnedCd = false,
     this.size,
     this.showCdrBadge = true,
-    this.borderRadius = 8.0,
+    this.borderRadius = 10.0,
   });
 
   final String albumTitle;
@@ -34,34 +35,27 @@ class JewelCaseArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final caseWidget = AspectRatio(
-      aspectRatio: 1.07, // Classic CD jewel case proportion (width slightly > height)
+      aspectRatio: 1.0, // Minimal studio square cover with subtle CD spine accent
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final spineWidth = (width * 0.088).clamp(8.0, 22.0);
+          final spineWidth = width < 80 ? 3.0 : 4.5;
           return Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(borderRadius),
-              gradient: isBurnedCd ? BurnGradients.cdrMetallicSheen : null,
-              color: isBurnedCd ? null : BurnColors.cabinetElevated,
+              color: BurnColors.cabinetElevated,
               border: Border.all(
                 color: isBurnedCd
-                    ? BurnColors.laserCyan.withValues(alpha: 0.45)
-                    : BurnColors.jewelRim,
-                width: isBurnedCd ? 1.4 : 1.0,
+                    ? BurnColors.laserCyan.withValues(alpha: 0.38)
+                    : BurnColors.cabinetBorder,
+                width: 1.0,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 14,
-                  offset: const Offset(0, 7),
+                  color: Colors.black.withValues(alpha: 0.36),
+                  blurRadius: 12,
+                  offset: const Offset(0, 5),
                 ),
-                if (isBurnedCd)
-                  BoxShadow(
-                    color: BurnColors.laserCyan.withValues(alpha: 0.14),
-                    blurRadius: 16,
-                    spreadRadius: -2,
-                  ),
               ],
             ),
             child: ClipRRect(
@@ -69,61 +63,57 @@ class JewelCaseArt extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Row(
-                    children: [
-                      // Left plastic jewel-case spine with classic horizontal tray ridges
-                      _JewelCaseSpine(
-                        width: spineWidth,
-                        isBurnedCd: isBurnedCd,
-                      ),
-                      // Cover art bay
-                      Expanded(
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            _CoverImageSurface(
-                              albumTitle: albumTitle,
-                              artistName: artistName,
-                              coverFile: coverFile,
-                              coverBytes: coverBytes,
-                              isBurnedCd: isBurnedCd,
+                  _CoverImageSurface(
+                    albumTitle: albumTitle,
+                    artistName: artistName,
+                    coverFile: coverFile,
+                    coverBytes: coverBytes,
+                    isBurnedCd: isBurnedCd,
+                  ),
+                  // Subtle translucent left acrylic spine highlight (restrained CD nod)
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    width: spineWidth,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: isBurnedCd
+                              ? BurnColors.laserCyan.withValues(alpha: 0.18)
+                              : Colors.white.withValues(alpha: 0.12),
+                          border: Border(
+                            right: BorderSide(
+                              color: Colors.black.withValues(alpha: 0.25),
+                              width: 0.6,
                             ),
-                            // Subtle diagonal acrylic specular gloss
-                            const IgnorePointer(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: BurnGradients.jewelGloss,
-                                ),
-                              ),
-                            ),
-                            // Inner acrylic bezel highlight on top & right edges
-                            IgnorePointer(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    top: BorderSide(
-                                      color: BurnColors.jewelHighlight
-                                          .withValues(alpha: 0.4),
-                                      width: 1,
-                                    ),
-                                    left: BorderSide(
-                                      color: Colors.black.withValues(alpha: 0.45),
-                                      width: 1,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                  // Top-right metallic CD-R badge on friend-burned copies
+                  // Quiet diagonal acrylic glass sheen
+                  const IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color(0x14FFFFFF),
+                            Color(0x00FFFFFF),
+                            Color(0x08FFFFFF),
+                          ],
+                          stops: [0.0, 0.45, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Top-right minimal CD-R pill badge on friend-burned copies
                   if (isBurnedCd && showCdrBadge)
                     Positioned(
-                      top: 6,
-                      right: 6,
+                      top: 7,
+                      right: 7,
                       child: _CdrChip(compact: width < 140),
                     ),
                 ],
@@ -139,84 +129,6 @@ class JewelCaseArt extends StatelessWidget {
     }
     return caseWidget;
   }
-}
-
-class _JewelCaseSpine extends StatelessWidget {
-  const _JewelCaseSpine({
-    required this.width,
-    required this.isBurnedCd,
-  });
-
-  final double width;
-  final bool isBurnedCd;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      decoration: BoxDecoration(
-        color: isBurnedCd ? const Color(0xFF161D24) : BurnColors.jewelHingeBg,
-        border: Border(
-          right: BorderSide(
-            color: isBurnedCd
-                ? BurnColors.cdPrismCyan.withValues(alpha: 0.35)
-                : Colors.white.withValues(alpha: 0.14),
-            width: 1,
-          ),
-        ),
-      ),
-      child: CustomPaint(
-        painter: _SpineRidgePainter(isBurnedCd: isBurnedCd),
-      ),
-    );
-  }
-}
-
-class _SpineRidgePainter extends CustomPainter {
-  const _SpineRidgePainter({required this.isBurnedCd});
-
-  final bool isBurnedCd;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ridgePaint = Paint()
-      ..color = isBurnedCd
-          ? BurnColors.cdSilverLight.withValues(alpha: 0.16)
-          : Colors.white.withValues(alpha: 0.09)
-      ..strokeWidth = 1.0;
-
-    final shadowPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.5)
-      ..strokeWidth = 1.0;
-
-    // Horizontal clear-plastic grip ridges along the left tray spine
-    const spacing = 4.0;
-    for (double y = 5; y < size.height - 4; y += spacing) {
-      canvas.drawLine(Offset(2, y), Offset(size.width - 2, y), ridgePaint);
-      canvas.drawLine(
-        Offset(2, y + 1),
-        Offset(size.width - 2, y + 1),
-        shadowPaint,
-      );
-    }
-
-    // Subtle vertical specular highlight down the hinge crease
-    final verticalGloss = Paint()
-      ..shader = LinearGradient(
-        colors: [
-          Colors.white.withValues(alpha: 0.16),
-          Colors.transparent,
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width * 0.45, size.height));
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width * 0.45, size.height),
-      verticalGloss,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_SpineRidgePainter oldDelegate) =>
-      oldDelegate.isBurnedCd != isBurnedCd;
 }
 
 class _CoverImageSurface extends StatelessWidget {
@@ -276,19 +188,9 @@ class _GenerativeCoverArt extends StatelessWidget {
   final String artistName;
   final bool isBurnedCd;
 
-  static const List<List<Color>> _palettes = [
-    [Color(0xFF1F2B44), Color(0xFFDF6832), Color(0xFF0E1422)],
-    [Color(0xFF1B3A3B), Color(0xFF39D2C0), Color(0xFF0E1B1F)],
-    [Color(0xFF33203E), Color(0xFFE65B9E), Color(0xFF160E1F)],
-    [Color(0xFF382A1E), Color(0xFFF0B449), Color(0xFF1A120C)],
-    [Color(0xFF202542), Color(0xFF7B74FF), Color(0xFF0E1021)],
-    [Color(0xFF2C1E26), Color(0xFFFF6B4A), Color(0xFF140D11)],
-  ];
-
   @override
   Widget build(BuildContext context) {
-    final seed = (albumTitle.hashCode ^ artistName.hashCode).abs();
-    final palette = _palettes[seed % _palettes.length];
+    final palette = generativeCoverPaletteFor(albumTitle, artistName);
     final initials = _initialsFor(albumTitle);
 
     return DecoratedBox(
@@ -302,60 +204,35 @@ class _GenerativeCoverArt extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Subtle physical CD silhouette watermark
+          // Subtle thin disc-arc studio watermark
           Positioned(
-            right: -18,
-            bottom: -18,
+            right: -22,
+            bottom: -22,
             child: Container(
-              width: 90,
-              height: 90,
+              width: 96,
+              height: 96,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: palette[1].withValues(alpha: 0.35),
-                  width: 10,
+                  color: palette[1].withValues(alpha: 0.36),
+                  width: 8,
                 ),
               ),
             ),
-          ),
-          // Accent stripe like classic cassette / CD liner cards
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 6,
-            child: ColoredBox(color: palette[1].withValues(alpha: 0.85)),
           ),
           Center(
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      initials,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.5,
-                        color: Colors.white.withValues(alpha: 0.9),
-                      ),
-                    ),
-                    if (isBurnedCd) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        '700MB • 80MIN',
-                        style: TextStyle(
-                          fontSize: 8,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.1,
-                          color: BurnColors.cdPrismCyan.withValues(alpha: 0.8),
-                        ),
-                      ),
-                    ],
-                  ],
+                child: Text(
+                  initials,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.6,
+                    color: Colors.white.withValues(alpha: 0.92),
+                  ),
                 ),
               ),
             ),
@@ -384,39 +261,25 @@ class _CdrChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 5 : 7,
-        vertical: compact ? 2 : 3,
+        horizontal: compact ? 6 : 8,
+        vertical: compact ? 2.5 : 3.5,
       ),
       decoration: BoxDecoration(
-        gradient: BurnGradients.cdrBadgePill,
-        borderRadius: BorderRadius.circular(5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.5),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: BurnColors.cabinetBg.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(
+          color: BurnColors.laserCyan.withValues(alpha: 0.5),
+          width: 0.9,
+        ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.album_rounded,
-            size: compact ? 9 : 11,
-            color: const Color(0xFF10131A),
-          ),
-          const SizedBox(width: 3),
-          Text(
-            'CD-R',
-            style: TextStyle(
-              fontSize: compact ? 8.5 : 10,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.7,
-              color: const Color(0xFF10131A),
-            ),
-          ),
-        ],
+      child: Text(
+        'CD-R',
+        style: TextStyle(
+          fontSize: compact ? 8.5 : 9.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: BurnColors.laserCyan,
+        ),
       ),
     );
   }

@@ -128,9 +128,9 @@ class _AlbumEditorSheetState extends State<AlbumEditorSheet> {
 
     return Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
+        left: BurnSpace.s250,
+        right: BurnSpace.s250,
+        bottom: BurnLayout.modalBottomPadding(context),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -138,12 +138,12 @@ class _AlbumEditorSheetState extends State<AlbumEditorSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('EDIT ALBUM METADATA', style: BurnTextStyles.rackLabel),
-            const SizedBox(height: 6),
-            const Text(
+            const SizedBox(height: BurnSpace.s075),
+            Text(
               'Album & Cover Details',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: BurnSpace.s200),
             Row(
               children: [
                 JewelCaseArt(
@@ -155,9 +155,10 @@ class _AlbumEditorSheetState extends State<AlbumEditorSheet> {
                       : _artistController.text,
                   coverFile: previewFile,
                   isBurnedCd: widget.detail.album.isBurnedCd,
-                  size: 86,
+                  size: 88,
+                  borderRadius: BurnRadius.sm,
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: BurnSpace.s200),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -169,7 +170,7 @@ class _AlbumEditorSheetState extends State<AlbumEditorSheet> {
                         label: const Text('Change Cover Art'),
                       ),
                       if (previewFile != null) ...[
-                        const SizedBox(height: 6),
+                        const SizedBox(height: BurnSpace.s050),
                         TextButton(
                           key: const Key('album_editor_clear_cover_btn'),
                           onPressed: _isSaving
@@ -189,7 +190,7 @@ class _AlbumEditorSheetState extends State<AlbumEditorSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: BurnSpace.s300),
             TextField(
               key: const Key('album_editor_title_field'),
               controller: _titleController,
@@ -199,7 +200,7 @@ class _AlbumEditorSheetState extends State<AlbumEditorSheet> {
               ),
               textInputAction: TextInputAction.next,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: BurnSpace.s200),
             TextField(
               key: const Key('album_editor_artist_field'),
               controller: _artistController,
@@ -209,7 +210,8 @@ class _AlbumEditorSheetState extends State<AlbumEditorSheet> {
               ),
               textInputAction: TextInputAction.next,
             ),
-            const SizedBox(height: 12),
+            // Extra gap so Artist Name helperText never crowds Release Year label
+            const SizedBox(height: BurnSpace.s250),
             TextField(
               key: const Key('album_editor_year_field'),
               controller: _yearController,
@@ -221,13 +223,16 @@ class _AlbumEditorSheetState extends State<AlbumEditorSheet> {
               ),
             ),
             if (_error != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: BurnSpace.s100),
               Text(
                 _error!,
-                style: const TextStyle(color: BurnColors.statusError, fontSize: 12.5),
+                style: const TextStyle(
+                  color: BurnColors.statusError,
+                  fontSize: 12,
+                ),
               ),
             ],
-            const SizedBox(height: 18),
+            const SizedBox(height: BurnSpace.s300),
             SizedBox(
               width: double.infinity,
               child: FilledButton(

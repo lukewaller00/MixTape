@@ -66,92 +66,99 @@ class _SpineScrubberState extends State<SpineScrubber> {
             // Floating tactile letter indicator while scrubbing
             if (_scrubbingLetter != null)
               Positioned(
-                right: 36,
+                right: BurnSpace.s600,
                 top: bubbleTop,
                 child: IgnorePointer(
                   child: Container(
                     key: const Key('spine_scrubber_bubble'),
-                    width: 52,
-                    height: 52,
+                    width: BurnTouch.minTarget,
+                    height: BurnTouch.minTarget,
                     decoration: BoxDecoration(
                       color: BurnColors.cabinetElevated,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(BurnRadius.md),
                       border: Border.all(
                         color: BurnColors.laserAmber,
                         width: 1.5,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: BurnColors.laserAmber.withValues(alpha: 0.35),
-                          blurRadius: 16,
-                        ),
-                      ],
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       _scrubbingLetter!,
                       style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
                         color: BurnColors.laserAmber,
                       ),
                     ),
                   ),
                 ),
               ),
-            // Vertical A–Z + # spine track (instant response on pointer down)
+            // 44dp invisible hit zone wrapping a sleek 24dp translucent pill
             GestureDetector(
               key: const Key('az_spine_scrubber'),
               behavior: HitTestBehavior.opaque,
-              onVerticalDragDown: (d) => _handlePointerOffset(d.localPosition, railHeight),
-              onVerticalDragStart: (d) => _handlePointerOffset(d.localPosition, railHeight),
-              onVerticalDragUpdate: (d) => _handlePointerOffset(d.localPosition, railHeight),
+              onVerticalDragDown: (d) =>
+                  _handlePointerOffset(d.localPosition, railHeight),
+              onVerticalDragStart: (d) =>
+                  _handlePointerOffset(d.localPosition, railHeight),
+              onVerticalDragUpdate: (d) =>
+                  _handlePointerOffset(d.localPosition, railHeight),
               onVerticalDragEnd: (_) => _endScrub(),
               onVerticalDragCancel: _endScrub,
               onTapUp: (_) => _endScrub(),
-              child: Container(
-                width: 28,
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                decoration: BoxDecoration(
-                  color: _scrubbingLetter != null
-                      ? BurnColors.cabinetElevated.withValues(alpha: 0.92)
-                      : BurnColors.cabinetSurface.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: _scrubbingLetter != null
-                        ? BurnColors.laserAmber.withValues(alpha: 0.6)
-                        : BurnColors.cabinetBorder.withValues(alpha: 0.7),
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    for (final letter in kSpineSections)
-                      Expanded(
-                        child: Center(
-                          child: Text(
-                            letter,
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              height: 1.0,
-                              fontWeight: (_scrubbingLetter == letter ||
-                                      widget.activeLetter == letter)
-                                  ? FontWeight.w900
-                                  : widget.availableLetters.contains(letter)
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                              color: _scrubbingLetter == letter
-                                  ? BurnColors.laserAmber
-                                  : widget.activeLetter == letter
-                                      ? BurnColors.laserCyan
+              child: SizedBox(
+                width: BurnTouch.scrubberHitW,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    width: BurnTouch.scrubberBarW,
+                    padding:
+                        const EdgeInsets.symmetric(vertical: BurnSpace.s050),
+                    decoration: BoxDecoration(
+                      color: _scrubbingLetter != null
+                          ? BurnColors.cabinetElevated.withValues(alpha: 0.92)
+                          : BurnColors.cabinetSurface.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(BurnRadius.pill),
+                      border: _scrubbingLetter != null
+                          ? Border.all(
+                              color:
+                                  BurnColors.laserAmber.withValues(alpha: 0.6),
+                            )
+                          : null,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        for (final letter in kSpineSections)
+                          Expanded(
+                            child: Center(
+                              child: Text(
+                                letter,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  height: 1.0,
+                                  fontWeight: (_scrubbingLetter == letter ||
+                                          widget.activeLetter == letter)
+                                      ? FontWeight.w800
                                       : widget.availableLetters.contains(letter)
-                                          ? BurnColors.textPrimary
-                                          : BurnColors.textMuted.withValues(alpha: 0.45),
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                  color: _scrubbingLetter == letter
+                                      ? BurnColors.laserAmber
+                                      : widget.activeLetter == letter
+                                          ? BurnColors.laserCyan
+                                          : widget.availableLetters
+                                                  .contains(letter)
+                                              ? BurnColors.textPrimary
+                                              : BurnColors.textMuted
+                                                  .withValues(alpha: 0.45),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),

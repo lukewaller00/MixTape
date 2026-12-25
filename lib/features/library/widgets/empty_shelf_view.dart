@@ -25,90 +25,66 @@ class EmptyShelfView extends StatelessWidget {
   Widget build(BuildContext context) {
     final busy = isLoadingSamples || isImporting;
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: BurnColors.cabinetSurface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: BurnColors.cabinetBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  blurRadius: 24,
-                  offset: const Offset(0, 12),
-                ),
-              ],
-            ),
+    return SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(
+            horizontal: BurnSpace.s300,
+            vertical: BurnSpace.s400,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SpinningCdDisc(
-                  size: 132,
-                  isBlankCdr: true,
-                  discLabel: 'BURNDROP CD-R',
+                // Subtle ambient studio glow around the minimal optical disc
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 224,
+                      height: 224,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            Colors.white.withValues(alpha: 0.06),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SpinningCdDisc(
+                      size: 160,
+                      isBlankCdr: true,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20),
-                const Text(
+                const SizedBox(height: BurnSpace.s300),
+                Text(
                   'CD RACK EMPTY',
-                  style: BurnTextStyles.rackLabel,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: BurnColors.textMuted,
+                      ),
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Your Local Album Shelf',
+                const SizedBox(height: BurnSpace.s100),
+                Text(
+                  'Your Audio Shelf',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                  ),
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Import your own DRM-free MP3, FLAC, WAV, or M4A albums—or load 4 playable sample CDs right now to test A–Z sorting, playback, and phone-to-phone burning.',
+                const SizedBox(height: BurnSpace.s150),
+                Text(
+                  'Import DRM-free FLAC, MP3, or WAV albums—or receive a burned disc directly from a friend.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.45,
-                    color: BurnColors.textSecondary,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: BurnColors.textSecondary,
+                      ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: BurnSpace.s400),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    key: const Key('empty_load_samples_btn'),
-                    onPressed: busy
-                        ? null
-                        : () {
-                            BurnHaptics.tap();
-                            onLoadSampleAlbums();
-                          },
-                    icon: isLoadingSamples
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: Color(0xFF190A02),
-                            ),
-                          )
-                        : const Icon(Icons.auto_awesome_rounded),
-                    label: Text(
-                      isLoadingSamples
-                          ? 'Generating 4 Sample CDs…'
-                          : 'Load Sample Albums',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
                     key: const Key('empty_import_music_btn'),
                     onPressed: busy
                         ? null
@@ -122,17 +98,17 @@ class EmptyShelfView extends StatelessWidget {
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: BurnColors.laserCyan,
+                              color: Color(0xFF140802),
                             ),
                           )
-                        : const Icon(Icons.folder_open_rounded),
+                        : const Icon(Icons.folder_open_rounded, size: 18),
                     label: Text(isImporting ? 'Importing…' : 'Import Music'),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: BurnSpace.s150),
                 SizedBox(
                   width: double.infinity,
-                  child: TextButton.icon(
+                  child: OutlinedButton.icon(
                     key: const Key('empty_receive_cd_btn'),
                     onPressed: busy
                         ? null
@@ -140,8 +116,40 @@ class EmptyShelfView extends StatelessWidget {
                             BurnHaptics.tap();
                             onReceiveCd();
                           },
-                    icon: const Icon(Icons.wifi_tethering_rounded),
-                    label: const Text('Receive CD from a Friend'),
+                    icon: const Icon(Icons.wifi_tethering_rounded, size: 18),
+                    label: const Text('Receive CD'),
+                  ),
+                ),
+                const SizedBox(height: BurnSpace.s100),
+                TextButton.icon(
+                  key: const Key('empty_load_samples_btn'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: BurnColors.textSecondary,
+                  ),
+                  onPressed: busy
+                      ? null
+                      : () {
+                          BurnHaptics.tap();
+                          onLoadSampleAlbums();
+                        },
+                  icon: isLoadingSamples
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: BurnColors.textSecondary,
+                          ),
+                        )
+                      : const Icon(Icons.auto_awesome_outlined, size: 16),
+                  label: Text(
+                    isLoadingSamples
+                        ? 'Generating 4 sample albums…'
+                        : 'Load Sample Albums',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],

@@ -24,11 +24,10 @@ class NearbyRadarPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       key: const Key('nearby_radar_panel'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(BurnSpace.s200),
       decoration: BoxDecoration(
         color: BurnColors.cabinetSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: BurnColors.cabinetBorder),
+        borderRadius: BorderRadius.circular(BurnRadius.md),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -37,7 +36,7 @@ class NearbyRadarPanel extends StatelessWidget {
           Row(
             children: [
               _RadarBeaconDot(active: isScanning),
-              const SizedBox(width: 8),
+              const SizedBox(width: BurnSpace.s100),
               const Text(
                 'NEARBY RADAR',
                 style: BurnTextStyles.rackLabel,
@@ -47,11 +46,11 @@ class NearbyRadarPanel extends StatelessWidget {
                 peers.isEmpty
                     ? (isScanning ? 'Scanning…' : 'Idle')
                     : '${peers.length} ${peers.length == 1 ? 'device' : 'devices'}',
-                style: BurnTextStyles.deckReadoutMuted.copyWith(fontSize: 11.5),
+                style: BurnTextStyles.deckReadoutMuted.copyWith(fontSize: 12),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: BurnSpace.s150),
           if (peers.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -109,80 +108,82 @@ class _NearbyPeerCard extends StatelessWidget {
 
     return Material(
       color: BurnColors.cabinetElevated,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(BurnRadius.sm),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('radar_peer_${peer.peerId}'),
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: BurnColors.cabinetBorder),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  peer.os == TransportOs.ios
-                      ? Icons.phone_iphone_rounded
-                      : Icons.phone_android_rounded,
-                  color: accent,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      peer.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      distanceLabel != null
-                          ? '$transportLabel • $distanceLabel'
-                          : transportLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: BurnColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  isSending ? 'Burn' : 'Connect',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF140A02),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.all(BurnSpace.s150),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(BurnRadius.sm),
+                  ),
+                  child: Icon(
+                    peer.os == TransportOs.ios
+                        ? Icons.phone_iphone_rounded
+                        : Icons.phone_android_rounded,
+                    color: accent,
+                    size: 20,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: BurnSpace.s150),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        peer.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: BurnSpace.s025),
+                      Text(
+                        distanceLabel != null
+                            ? '$transportLabel · $distanceLabel'
+                            : transportLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: BurnSpace.s100),
+                Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: BurnSpace.s150,
+                    vertical: BurnSpace.s075,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(BurnRadius.xs),
+                  ),
+                  child: Text(
+                    isSending ? 'Burn' : 'Connect',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF140A02),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -269,14 +270,6 @@ class _RadarBeaconDotState extends State<_RadarBeaconDot>
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: BurnColors.laserCyan.withValues(alpha: alpha),
-            boxShadow: widget.active
-                ? [
-                    BoxShadow(
-                      color: BurnColors.laserCyan.withValues(alpha: alpha * 0.7),
-                      blurRadius: 8,
-                    ),
-                  ]
-                : null,
           ),
         );
       },

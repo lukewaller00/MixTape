@@ -118,9 +118,9 @@ class _TrackEditorSheetState extends State<TrackEditorSheet> {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
+        left: BurnSpace.s250,
+        right: BurnSpace.s250,
+        bottom: BurnLayout.modalBottomPadding(context),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -128,18 +128,18 @@ class _TrackEditorSheetState extends State<TrackEditorSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('EDIT TRACK & FILENAME', style: BurnTextStyles.rackLabel),
-            const SizedBox(height: 6),
-            const Text(
+            const SizedBox(height: BurnSpace.s050),
+            Text(
               'Track Metadata & Disk Name',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: BurnSpace.s300),
             TextField(
               key: const Key('track_editor_title_field'),
               controller: _titleController,
               decoration: const InputDecoration(labelText: 'Track Title'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: BurnSpace.s200),
             TextField(
               key: const Key('track_editor_filename_field'),
               controller: _fileNameController,
@@ -149,16 +149,15 @@ class _TrackEditorSheetState extends State<TrackEditorSheet> {
                 suffixText: _lockedExtension,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: BurnSpace.s100),
             Text(
               'Saved as: ${_previewSanitizedName(_fileNameController.text)}',
               key: const Key('track_editor_filename_preview'),
-              style: const TextStyle(
-                fontSize: 12,
-                color: BurnColors.textSecondary,
+              style: BurnTextStyles.deckReadoutMuted.copyWith(
+                color: BurnColors.laserCyan.withValues(alpha: 0.85),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: BurnSpace.s200),
             Row(
               children: [
                 Expanded(
@@ -169,7 +168,7 @@ class _TrackEditorSheetState extends State<TrackEditorSheet> {
                     decoration: const InputDecoration(labelText: 'Disc #'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: BurnSpace.s150),
                 Expanded(
                   child: TextField(
                     key: const Key('track_editor_number_field'),
@@ -181,13 +180,16 @@ class _TrackEditorSheetState extends State<TrackEditorSheet> {
               ],
             ),
             if (_error != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: BurnSpace.s100),
               Text(
                 _error!,
-                style: const TextStyle(color: BurnColors.statusError, fontSize: 12.5),
+                style: const TextStyle(
+                  color: BurnColors.statusError,
+                  fontSize: 12,
+                ),
               ),
             ],
-            const SizedBox(height: 18),
+            const SizedBox(height: BurnSpace.s300),
             SizedBox(
               width: double.infinity,
               child: FilledButton(

@@ -37,81 +37,90 @@ class IncomingOfferCard extends StatelessWidget {
 
     return Container(
       key: const Key('incoming_offer_card'),
-      padding: const EdgeInsets.all(18),
+      constraints: const BoxConstraints(maxWidth: 440),
+      padding: const EdgeInsets.all(BurnSpace.s300),
       decoration: BoxDecoration(
         color: BurnColors.cabinetSurface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(BurnRadius.lg),
         border: Border.all(
-          color: BurnColors.laserCyan.withValues(alpha: 0.55),
-          width: 1.4,
+          color: BurnColors.laserCyan.withValues(alpha: 0.24),
+          width: 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: BurnColors.laserCyan.withValues(alpha: 0.14),
-            blurRadius: 24,
-          ),
-        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            'INCOMING CD-R FROM ${senderName.toUpperCase()}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: BurnTextStyles.rackLabel.copyWith(
-              color: BurnColors.laserCyan,
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: BurnColors.laserCyan,
+                ),
+              ),
+              const SizedBox(width: BurnSpace.s100),
+              Flexible(
+                child: Text(
+                  'INCOMING CD-R FROM ${senderName.toUpperCase()}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BurnTextStyles.rackLabel.copyWith(
+                    color: BurnColors.laserCyan,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: BurnSpace.s200),
           JewelCaseArt(
             albumTitle: manifest.albumTitle,
             artistName: manifest.artistName,
             coverBytes: coverBytes,
             isBurnedCd: true,
-            size: 148,
+            size: 144,
+            borderRadius: BurnRadius.sm,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: BurnSpace.s200),
           Text(
             manifest.albumTitle,
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.3,
-            ),
+            style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: BurnSpace.s050),
           Text(
             manifest.artistName,
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: BurnColors.textSecondary,
-            ),
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: BurnColors.textSecondary,
+                ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: BurnSpace.s100),
           Text(
             [
               if (manifest.releaseYear != null) '${manifest.releaseYear}',
               '${manifest.trackCount} ${manifest.trackCount == 1 ? 'track' : 'tracks'}',
               formatBytes(manifest.totalBytes),
-            ].join(' • '),
+            ].join(' · '),
             style: BurnTextStyles.deckReadoutMuted,
           ),
           if (sasCode != null && sasCode!.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: BurnSpace.s150),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(
+                horizontal: BurnSpace.s150,
+                vertical: BurnSpace.s075,
+              ),
               decoration: BoxDecoration(
-                color: BurnColors.cabinetElevated,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: BurnColors.cabinetBorder),
+                color: BurnColors.laserCyanDim,
+                borderRadius: BorderRadius.circular(BurnRadius.sm),
               ),
               child: Text(
                 'SAS CODE: ${formatSasCode(sasCode!)}',
@@ -123,13 +132,13 @@ class IncomingOfferCard extends StatelessWidget {
             ),
           ],
           if (warnCodec) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: BurnSpace.s150),
             Container(
               key: const Key('ios_codec_warning_banner'),
-              padding: const EdgeInsets.all(11),
+              padding: const EdgeInsets.all(BurnSpace.s150),
               decoration: BoxDecoration(
                 color: BurnColors.statusWarning.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(BurnRadius.sm),
                 border: Border.all(
                   color: BurnColors.statusWarning.withValues(alpha: 0.45),
                 ),
@@ -141,7 +150,7 @@ class IncomingOfferCard extends StatelessWidget {
                     color: BurnColors.statusWarning,
                     size: 20,
                   ),
-                  SizedBox(width: 10),
+                  SizedBox(width: BurnSpace.s125),
                   Expanded(
                     child: Text(
                       'Contains OGG/Opus audio: plays natively on Android, but iOS AVPlayer does not support OGG/Opus in v1.',
@@ -156,7 +165,7 @@ class IncomingOfferCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: BurnSpace.s300),
           Row(
             children: [
               Expanded(
@@ -169,7 +178,7 @@ class IncomingOfferCard extends StatelessWidget {
                   child: const Text('Decline'),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: BurnSpace.s150),
               Expanded(
                 flex: 2,
                 child: FilledButton.icon(
@@ -178,7 +187,7 @@ class IncomingOfferCard extends StatelessWidget {
                     BurnHaptics.lockOnPulse();
                     onAccept();
                   },
-                  icon: const Icon(Icons.album_rounded, size: 19),
+                  icon: const Icon(Icons.album_rounded, size: 18),
                   label: const Text('Accept Burn'),
                 ),
               ),

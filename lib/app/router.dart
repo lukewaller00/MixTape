@@ -225,18 +225,23 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
       showModalBottomSheet<void>(
         context: context,
         builder: (sheetCtx) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          padding: EdgeInsets.fromLTRB(
+            BurnSpace.s250,
+            BurnSpace.s100,
+            BurnSpace.s250,
+            BurnLayout.modalBottomPadding(sheetCtx),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('RECEIVED SHARED AUDIO', style: BurnTextStyles.rackLabel),
-              const SizedBox(height: 6),
+              const SizedBox(height: BurnSpace.s075),
               Text(
                 '${paths.length} ${paths.length == 1 ? 'track' : 'tracks'} ready for Studio',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                style: Theme.of(sheetCtx).textTheme.titleLarge,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: BurnSpace.s200),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -250,7 +255,7 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
                   label: const Text('Add to New Custom Album'),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: BurnSpace.s150),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
@@ -282,6 +287,17 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
     super.dispose();
   }
 
+  void _onSelectDestination(int index) {
+    BurnHaptics.tap();
+    if (index == 0) {
+      context.go(BurnRoutes.shelf);
+    } else if (index == 1) {
+      context.go(BurnRoutes.playlists);
+    } else if (index == 2) {
+      unawaited(context.push(BurnRoutes.receive));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final playbackAsync = ref.watch(playbackStateProvider);
@@ -289,7 +305,17 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
     final controller = ref.watch(playbackControllerProvider);
     final storage = ref.watch(libraryStorageProvider);
 
-    return Stack(
+    final location = GoRouterState.of(context).uri.path;
+    final isPlaylists = location == BurnRoutes.playlists ||
+        location.startsWith('/playlist/');
+    final isRootTab =
+        location == BurnRoutes.shelf || location == BurnRoutes.playlists;
+    final selectedIndex = isPlaylists ? 1 : 0;
+    final windowClass = BurnBreakpoints.of(context);
+    final useRail = windowClass != WindowClass.compact;
+    final showBottomNav = !useRail && isRootTab;
+
+    final contentStack = Stack(
       children: [
         Positioned.fill(child: widget.child),
         if (playback.hasTrack)
@@ -297,15 +323,149 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: MiniPlayerBarView(
-              state: playback,
-              coverFile: _resolveCoverSafe(storage, playback.album?.coverPath),
-              onTogglePlayPause: () => unawaited(controller.togglePlayPause()),
-              onSkipNext: () => unawaited(controller.skipToNext()),
-              onTap: () => context.push(BurnRoutes.nowPlaying),
+            child: Align(
+              alignment:
+                  useRail ? Alignment.bottomCenter : Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: useRail
+                      ? BurnLayout.miniPlayerMaxWidth
+                      : double.infinity,
+                ),
+                child: MiniPlayerBarView(
+                  state: playback,
+                  coverFile:
+                      _resolveCoverSafe(storage, playback.album?.coverPath),
+                  onTogglePlayPause: () =>
+                      unawaited(controller.togglePlayPause()),
+                  onSkipNext: () => unawaited(controller.skipToNext()),
+                  onTap: () => context.push(BurnRoutes.nowPlaying),
+                  applyBottomSafeArea: !showBottomNav,
+                ),
+              ),
             ),
           ),
       ],
+    );
+
+    if (useRail) {
+      return Scaffold(
+        backgroundColor: BurnColors.cabinetBg,
+        body: Row(
+          children: [
+            NavigationRail(
+              extended: windowClass == WindowClass.expanded,
+              selectedIndex: selectedIndex,
+              onDestinationSelected: _onSelectDestination,
+              labelType: windowClass == WindowClass.expanded
+                  ? NavigationRailLabelType.none
+                  : NavigationRailLabelType.all,
+              leading: Padding(
+                padding: const EdgeInsets.only(
+                  top: BurnSpace.s200,
+                  bottom: BurnSpace.s200,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: BurnGradients.cdrBadgePill,
+                      ),
+                      child: const Icon(
+                        Icons.album_rounded,
+                        size: 16,
+                        color: BurnColors.cabinetBg,
+                      ),
+                    ),
+                    if (windowClass == WindowClass.expanded) ...[
+                      const SizedBox(width: BurnSpace.s125),
+                      const Text(
+                        'BurnDrop',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                          color: BurnColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              destinations: const [
+                NavigationRailDestination(
+                  icon: Icon(Icons.album_outlined),
+                  selectedIcon: Icon(Icons.album_rounded),
+                  label: Text('Shelf'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(
+                    Icons.queue_music_outlined,
+                    key: Key('shelf_playlists_btn'),
+                  ),
+                  selectedIcon: Icon(Icons.queue_music_rounded),
+                  label: Text('Playlists'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(
+                    Icons.wifi_tethering_rounded,
+                    key: Key('shelf_receive_cd_btn'),
+                  ),
+                  selectedIcon: Icon(Icons.wifi_tethering_rounded),
+                  label: Text('Receive'),
+                ),
+              ],
+            ),
+            const VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: BurnColors.cabinetHairline,
+            ),
+            Expanded(child: contentStack),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: BurnColors.cabinetBg,
+      body: contentStack,
+      bottomNavigationBar: showBottomNav
+          ? DecoratedBox(
+              decoration: const BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: BurnColors.cabinetHairline),
+                ),
+              ),
+              child: NavigationBar(
+                selectedIndex: selectedIndex,
+                onDestinationSelected: _onSelectDestination,
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.album_outlined),
+                    selectedIcon: Icon(Icons.album_rounded),
+                    label: 'Shelf',
+                  ),
+                  NavigationDestination(
+                    key: Key('shelf_playlists_btn'),
+                    icon: Icon(Icons.queue_music_outlined),
+                    selectedIcon: Icon(Icons.queue_music_rounded),
+                    label: 'Playlists',
+                  ),
+                  NavigationDestination(
+                    key: Key('shelf_receive_cd_btn'),
+                    icon: Icon(Icons.wifi_tethering_rounded),
+                    selectedIcon: Icon(Icons.wifi_tethering_rounded),
+                    label: 'Receive',
+                  ),
+                ],
+              ),
+            )
+          : null,
     );
   }
 }
@@ -530,7 +690,11 @@ class _ShelfRouteScreenState extends ConsumerState<_ShelfRouteScreen> {
         settings: settings,
         isLoadingSamples: _isLoadingSamples,
         isImporting: _isImporting,
-        bottomInset: playback.hasTrack ? 96 : 0,
+        showInlineNavActions: false,
+        bottomInset: BurnLayout.miniPlayerClearance(
+          context,
+          hasTrack: playback.hasTrack,
+        ),
         resumableBanner: const ShelfResumableBurnBanner(),
         resolveCoverFile: (coverPath) => _resolveCoverSafe(storage, coverPath),
         onOpenAlbum: (album) =>
@@ -588,7 +752,10 @@ class _AlbumDetailRouteScreen extends ConsumerWidget {
               ? playback.currentTrack?.id
               : null,
           isPlaying: playback.album?.id == detail.album.id && playback.isPlaying,
-          bottomInset: playback.hasTrack ? 96 : 0,
+          bottomInset: BurnLayout.miniPlayerClearance(
+            context,
+            hasTrack: playback.hasTrack,
+          ),
           onBurnCopy: () => unawaited(context.push(BurnRoutes.burn(detail.album.id))),
           onPlayTrack: (index) => unawaited(
             controller.playAlbum(detail, initialTrackIndex: index),

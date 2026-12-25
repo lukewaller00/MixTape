@@ -15,6 +15,7 @@ class MiniPlayerBarView extends StatelessWidget {
     required this.onSkipNext,
     required this.onTap,
     this.coverFile,
+    this.applyBottomSafeArea = true,
   });
 
   final BurnPlaybackState state;
@@ -22,6 +23,7 @@ class MiniPlayerBarView extends StatelessWidget {
   final VoidCallback onSkipNext;
   final VoidCallback onTap;
   final File? coverFile;
+  final bool applyBottomSafeArea;
 
   @override
   Widget build(BuildContext context) {
@@ -31,53 +33,48 @@ class MiniPlayerBarView extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: Material(
-          color: BurnColors.cabinetElevated,
-          borderRadius: BorderRadius.circular(16),
-          elevation: 8,
-          shadowColor: Colors.black.withValues(alpha: 0.7),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: const Key('mini_player_bar'),
-            onTap: () {
-              BurnHaptics.tap();
-              onTap();
-            },
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: BurnColors.cabinetBorder),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Ultra-thin deck progress line along top edge
-                  LinearProgressIndicator(
-                    value: state.progress,
-                    minHeight: 2.5,
-                    backgroundColor: BurnColors.cabinetHairline,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      BurnColors.laserAmber,
-                    ),
-                  ),
-                  Padding(
+    final bar = Padding(
+      padding: const EdgeInsets.fromLTRB(
+        BurnSpace.s150,
+        BurnSpace.s0,
+        BurnSpace.s150,
+        BurnSpace.s100,
+      ),
+      child: Material(
+        color: BurnColors.cabinetElevated.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(BurnRadius.md),
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('mini_player_bar'),
+          onTap: () {
+            BurnHaptics.tap();
+            onTap();
+          },
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(BurnRadius.md),
+              border: Border.all(color: BurnColors.jewelRim),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 64),
+                  child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 9,
+                      horizontal: BurnSpace.s150,
+                      vertical: BurnSpace.s100,
                     ),
                     child: Row(
                       children: [
                         SpinningCdDisc(
-                          size: 42,
+                          size: 40,
                           isSpinning: state.isPlaying,
                           coverFile: coverFile,
                           isBlankCdr: album.isBurnedCd && coverFile == null,
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: BurnSpace.s150),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -89,34 +86,31 @@ class MiniPlayerBarView extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                   color: BurnColors.textPrimary,
                                 ),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: BurnSpace.s025),
                               Text(
                                 '${album.artistName} • ${album.title}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: BurnColors.textSecondary,
-                                ),
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: BurnSpace.s050),
                         if (state.isLoading)
                           const SizedBox(
-                            width: 40,
-                            height: 40,
+                            width: BurnTouch.minTarget,
+                            height: BurnTouch.minTarget,
                             child: Center(
                               child: SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
+                                  strokeWidth: 2,
                                   color: BurnColors.laserAmber,
                                 ),
                               ),
@@ -126,6 +120,10 @@ class MiniPlayerBarView extends StatelessWidget {
                           IconButton(
                             key: const Key('mini_player_play_pause'),
                             tooltip: state.isPlaying ? 'Pause' : 'Play',
+                            constraints: const BoxConstraints(
+                              minWidth: BurnTouch.minTarget,
+                              minHeight: BurnTouch.minTarget,
+                            ),
                             onPressed: () {
                               BurnHaptics.tap();
                               onTogglePlayPause();
@@ -134,13 +132,17 @@ class MiniPlayerBarView extends StatelessWidget {
                               state.isPlaying
                                   ? Icons.pause_rounded
                                   : Icons.play_arrow_rounded,
-                              size: 28,
+                              size: 24,
                               color: BurnColors.textPrimary,
                             ),
                           ),
                         IconButton(
                           key: const Key('mini_player_next'),
                           tooltip: 'Next track',
+                          constraints: const BoxConstraints(
+                            minWidth: BurnTouch.minTarget,
+                            minHeight: BurnTouch.minTarget,
+                          ),
                           onPressed: state.hasNext
                               ? () {
                                   BurnHaptics.tap();
@@ -149,7 +151,7 @@ class MiniPlayerBarView extends StatelessWidget {
                               : null,
                           icon: Icon(
                             Icons.skip_next_rounded,
-                            size: 24,
+                            size: 22,
                             color: state.hasNext
                                 ? BurnColors.textPrimary
                                 : BurnColors.textMuted,
@@ -158,12 +160,24 @@ class MiniPlayerBarView extends StatelessWidget {
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                // Ultra-thin deck progress line along bottom edge
+                LinearProgressIndicator(
+                  value: state.progress,
+                  minHeight: 2,
+                  backgroundColor: BurnColors.cabinetHairline,
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    BurnColors.laserAmber,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
+
+    if (!applyBottomSafeArea) return bar;
+    return SafeArea(top: false, child: bar);
   }
 }

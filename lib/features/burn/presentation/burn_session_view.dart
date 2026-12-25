@@ -173,17 +173,34 @@ class BurnSessionView extends StatelessWidget {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // Main scrollable stage
+          // Main scrollable stage constrained cleanly on wider viewports
           Positioned.fill(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                showLockOnRipple ? 116 : 12,
-                20,
-                32,
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  BurnSpace.s250,
+                  showLockOnRipple ? 116 : BurnSpace.s150,
+                  BurnSpace.s250,
+                  BurnSpace.s400 + MediaQuery.paddingOf(context).bottom,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight -
+                            (showLockOnRipple ? 116 : BurnSpace.s150) -
+                            BurnSpace.s400 -
+                            MediaQuery.paddingOf(context).bottom)
+                        .clamp(0.0, double.infinity),
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: _buildPhaseBody(context),
+                    ),
+                  ),
+                ),
               ),
-              child: _buildPhaseBody(context),
             ),
           ),
           // NameDrop-style head-to-head magnetic ripple overlay
@@ -267,30 +284,31 @@ class BurnSessionView extends StatelessWidget {
   Widget _buildReadyToBurn() {
     final title = snapshot.albumTitle.isNotEmpty ? snapshot.albumTitle : 'Selected Album';
     final artist = snapshot.artistName.isNotEmpty ? snapshot.artistName : 'Local Library';
+    final palette = AlbumVisualPalette.fromMetadata(title, artist);
 
     return Column(
       key: const Key('burn_ready_send_stage'),
       children: [
-        // Top head-to-head touch cue
+        // Borderless tonal head-to-head touch cue
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(
+            horizontal: BurnSpace.s200,
+            vertical: BurnSpace.s150,
+          ),
           decoration: BoxDecoration(
-            color: BurnColors.laserAmberDim,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: BurnColors.laserAmber.withValues(alpha: 0.5),
-            ),
+            color: BurnColors.cabinetSurface,
+            borderRadius: BorderRadius.circular(BurnRadius.md),
           ),
           child: const Row(
             children: [
-              Icon(Icons.nfc_rounded, color: BurnColors.laserAmber, size: 22),
-              SizedBox(width: 10),
+              Icon(Icons.nfc_rounded, color: BurnColors.laserAmber, size: 20),
+              SizedBox(width: BurnSpace.s150),
               Expanded(
                 child: Text(
                   'Touch top edges with your friend\'s phone to lock on and burn.',
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: BurnColors.textPrimary,
                   ),
                 ),
@@ -298,31 +316,55 @@ class BurnSessionView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 18),
-        // Armed album jewel case preview
-        JewelCaseArt(
-          albumTitle: title,
-          artistName: artist,
-          coverFile: snapshot.coverFile,
-          coverBytes: snapshot.coverBytes,
-          isBurnedCd: true,
-          size: 162,
+        const SizedBox(height: BurnSpace.s300),
+        // Armed album jewel case preview with subtle cover-derived ambient glow
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: 224,
+              height: 224,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    palette.accent.withValues(alpha: 0.14),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 1.0],
+                ),
+              ),
+            ),
+            JewelCaseArt(
+              albumTitle: title,
+              artistName: artist,
+              coverFile: snapshot.coverFile,
+              coverBytes: snapshot.coverBytes,
+              isBurnedCd: false,
+              size: 160,
+              borderRadius: BurnRadius.sm,
+            ),
+          ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: BurnSpace.s200),
         Text(
           title,
           textAlign: TextAlign.center,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
         ),
-        const SizedBox(height: 3),
+        const SizedBox(height: BurnSpace.s050),
         Text(
-          '$artist • ${snapshot.trackCount} tracks • ${formatBytes(snapshot.totalBytes)}',
+          '$artist · ${snapshot.trackCount} tracks · ${formatBytes(snapshot.totalBytes)}',
           textAlign: TextAlign.center,
           style: BurnTextStyles.deckReadoutMuted,
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: BurnSpace.s300),
         // Prominent QR Burn Code fallback CTA
         SizedBox(
           width: double.infinity,
@@ -337,7 +379,7 @@ class BurnSessionView extends StatelessWidget {
           ),
         ),
         if (onEnableOffGridHotspot != null && snapshot.hotspotSsid == null) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: BurnSpace.s150),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
@@ -395,7 +437,7 @@ class BurnSessionView extends StatelessWidget {
             rationaleDetail: snapshot.permissionRationale,
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: BurnSpace.s300),
         NearbyRadarPanel(
           peers: snapshot.peers,
           isSending: true,
@@ -409,37 +451,59 @@ class BurnSessionView extends StatelessWidget {
     return Column(
       key: const Key('burn_ready_receive_stage'),
       children: [
-        const SizedBox(height: 4),
-        const SpinningCdDisc(
-          key: Key('blank_cd_disc'),
-          size: 184,
-          isSpinning: true,
-          spinDuration: Duration(seconds: 14),
-          isBlankCdr: true,
-          accentColor: BurnColors.laserCyan,
-          discLabel: 'BLANK CD-R • READY',
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    BurnColors.laserCyan.withValues(alpha: 0.12),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 1.0],
+                ),
+              ),
+            ),
+            const SpinningCdDisc(
+              key: Key('blank_cd_disc'),
+              size: 176,
+              isSpinning: true,
+              spinDuration: Duration(seconds: 14),
+              isBlankCdr: true,
+              accentColor: BurnColors.laserCyan,
+              discLabel: 'BLANK CD-R • READY',
+            ),
+          ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: BurnSpace.s200),
         const Text(
           'BLANK CD INSERTED',
           style: BurnTextStyles.rackLabel,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: BurnSpace.s100),
         const Text(
           'Ready to Receive',
-          style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: BurnSpace.s100),
         const Text(
           'Bring the top of your phone close to a friend\'s phone, tap their device in Nearby Radar, or scan their Burn Code.',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 13.5,
-            height: 1.4,
+            fontSize: 14,
+            height: 1.43,
             color: BurnColors.textSecondary,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: BurnSpace.s300),
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
@@ -457,39 +521,41 @@ class BurnSessionView extends StatelessWidget {
           ),
         ),
         if (onToggleAutoAccept != null) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: BurnSpace.s150),
           Material(
             color: BurnColors.cabinetSurface,
             clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: BurnColors.cabinetBorder),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-              child: SwitchListTile(
-                key: const Key('receive_auto_accept_switch'),
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: const Text(
-                  'Auto-accept on Blank CD screen',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+            borderRadius: BorderRadius.circular(BurnRadius.sm),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: BurnSpace.s200,
+                  vertical: BurnSpace.s050,
                 ),
-                value: snapshot.autoAcceptReceive,
-                onChanged: onToggleAutoAccept,
+                child: SwitchListTile(
+                  key: const Key('receive_auto_accept_switch'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Auto-accept on Blank CD screen',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  value: snapshot.autoAcceptReceive,
+                  onChanged: onToggleAutoAccept,
+                ),
               ),
             ),
           ),
         ],
         if (snapshot.needsPermissions) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: BurnSpace.s200),
           PermissionRationaleCard(
             onRequestPermissions: onRequestPermissions,
             permanentlyDenied: snapshot.permissionsPermanentlyDenied,
             rationaleDetail: snapshot.permissionRationale,
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: BurnSpace.s300),
         NearbyRadarPanel(
           peers: snapshot.peers,
           isSending: false,

@@ -77,9 +77,9 @@ class _LibrarySettingsSheetState extends State<LibrarySettingsSheet> {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
+        left: BurnSpace.s250,
+        right: BurnSpace.s250,
+        bottom: BurnLayout.modalBottomPadding(context),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -87,23 +87,23 @@ class _LibrarySettingsSheetState extends State<LibrarySettingsSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('STEREO DECK SETTINGS', style: BurnTextStyles.rackLabel),
-            const SizedBox(height: 6),
-            const Text(
+            const SizedBox(height: BurnSpace.s075),
+            Text(
               'Local Preferences',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 18),
-            // Device Display Name
-            const Text(
+            const SizedBox(height: BurnSpace.s250),
+            // Device Display Name with helper caption below row so Save aligns cleanly
+            Text(
               'Device Display Name',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: BurnColors.textSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: BurnColors.textSecondary,
+                  ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: BurnSpace.s100),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: TextField(
@@ -115,11 +115,10 @@ class _LibrarySettingsSheetState extends State<LibrarySettingsSheet> {
                     decoration: const InputDecoration(
                       counterText: '',
                       hintText: 'e.g. Maya\'s Pixel',
-                      helperText: 'Shown on friend-burned CD-Rs ("Burned from …")',
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: BurnSpace.s150),
                 OutlinedButton(
                   key: const Key('settings_save_name_btn'),
                   onPressed: () {
@@ -134,18 +133,24 @@ class _LibrarySettingsSheetState extends State<LibrarySettingsSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            const Divider(),
+            const SizedBox(height: BurnSpace.s075),
+            Text(
+              'Shown on friend-burned CD-Rs ("Burned from …")',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: BurnColors.textMuted,
+                  ),
+            ),
+            const SizedBox(height: BurnSpace.s300),
             SwitchListTile(
               key: const Key('settings_ignore_the_switch'),
               contentPadding: EdgeInsets.zero,
               title: const Text(
                 'Ignore leading "The"',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
-              subtitle: const Text(
+              subtitle: Text(
                 'Sort "The Midnight Press" under M instead of T',
-                style: TextStyle(color: BurnColors.textSecondary, fontSize: 12.5),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               value: _ignoreThe,
               onChanged: (val) {
@@ -159,11 +164,11 @@ class _LibrarySettingsSheetState extends State<LibrarySettingsSheet> {
               contentPadding: EdgeInsets.zero,
               title: const Text(
                 'CD Burn Sound Effects',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
-              subtitle: const Text(
+              subtitle: Text(
                 'Play subtle mechanical spin-up & burn-complete cues',
-                style: TextStyle(color: BurnColors.textSecondary, fontSize: 12.5),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               value: _burnSfx,
               onChanged: (val) {
@@ -172,14 +177,13 @@ class _LibrarySettingsSheetState extends State<LibrarySettingsSheet> {
                 widget.onToggleBurnSfx(val);
               },
             ),
-            const Divider(),
-            const SizedBox(height: 14),
+            const SizedBox(height: BurnSpace.s300),
             const Text('DEMO & TESTABILITY', style: BurnTextStyles.rackLabel),
-            const SizedBox(height: 10),
+            const SizedBox(height: BurnSpace.s150),
             Row(
               children: [
                 Expanded(
-                  child: FilledButton.icon(
+                  child: OutlinedButton.icon(
                     key: const Key('settings_load_samples_btn'),
                     onPressed: widget.isBusySamples
                         ? null
@@ -192,7 +196,7 @@ class _LibrarySettingsSheetState extends State<LibrarySettingsSheet> {
                   ),
                 ),
                 if (widget.hasSampleAlbums) ...[
-                  const SizedBox(width: 10),
+                  const SizedBox(width: BurnSpace.s150),
                   OutlinedButton(
                     key: const Key('settings_remove_samples_btn'),
                     style: OutlinedButton.styleFrom(
@@ -212,14 +216,13 @@ class _LibrarySettingsSheetState extends State<LibrarySettingsSheet> {
                 ],
               ],
             ),
-            const SizedBox(height: 12),
-            const Text(
+            const SizedBox(height: BurnSpace.s200),
+            Text(
               'BurnDrop is 100% local-first with zero accounts or telemetry. Only DRM-free personal audio files are supported.',
-              style: TextStyle(
-                fontSize: 11.5,
-                height: 1.4,
-                color: BurnColors.textMuted,
-              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: BurnColors.textMuted,
+                    height: 1.4,
+                  ),
             ),
           ],
         ),
@@ -249,105 +252,125 @@ class ImportMusicSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasStudioGroup =
+        onCreateCustomAlbum != null || onOpenAudioSplicer != null;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+      padding: EdgeInsets.fromLTRB(
+        BurnSpace.s250,
+        0,
+        BurnSpace.s250,
+        BurnLayout.modalBottomPadding(context),
+      ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('ADD TO CD SHELF', style: BurnTextStyles.rackLabel),
-            const SizedBox(height: 6),
-            const Text(
+            const SizedBox(height: BurnSpace.s075),
+            Text(
               'Import or Formulate Album',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 4),
-            const Text(
+            const SizedBox(height: BurnSpace.s050),
+            Text(
               'Supports MP3, M4A/AAC, FLAC, ALAC, and WAV from local storage.',
-              style: TextStyle(fontSize: 13, color: BurnColors.textSecondary),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 13,
+                  ),
             ),
-            const SizedBox(height: 16),
-            if (onCreateCustomAlbum != null) ...[
-              _ImportOptionTile(
-                key: const Key('import_custom_album_tile'),
-                icon: Icons.album_rounded,
-                accent: BurnColors.laserCyan,
-                title: 'Create Custom Album',
-                subtitle:
-                    'Formulate a new album from downloaded or spliced tracks',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  onCreateCustomAlbum!();
-                },
+            if (hasStudioGroup) ...[
+              const SizedBox(height: BurnSpace.s250),
+              Text(
+                'CREATE & EDIT',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: BurnColors.textMuted,
+                    ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: BurnSpace.s075),
+              if (onCreateCustomAlbum != null)
+                _ImportOptionTile(
+                  key: const Key('import_custom_album_tile'),
+                  icon: Icons.album_rounded,
+                  accent: BurnColors.laserCyan,
+                  title: 'Create Custom Album',
+                  subtitle:
+                      'Formulate a new album from downloaded or spliced tracks',
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    onCreateCustomAlbum!();
+                  },
+                ),
+              if (onOpenAudioSplicer != null)
+                _ImportOptionTile(
+                  key: const Key('import_splicer_tile'),
+                  icon: Icons.content_cut_rounded,
+                  accent: BurnColors.cdPrismViolet,
+                  title: 'Audio Splicer & FX Studio',
+                  subtitle:
+                      'Trim, split, fade, boost gain, and convert to M4A or WAV',
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    onOpenAudioSplicer!();
+                  },
+                ),
             ],
-            if (onOpenAudioSplicer != null) ...[
-              _ImportOptionTile(
-                key: const Key('import_splicer_tile'),
-                icon: Icons.content_cut_rounded,
-                accent: BurnColors.cdPrismViolet,
-                title: 'Audio Splicer & FX Studio',
-                subtitle:
-                    'Trim, split, fade, boost gain, and convert to M4A or WAV',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  onOpenAudioSplicer!();
-                },
-              ),
-              const SizedBox(height: 10),
-            ],
-          _ImportOptionTile(
-            key: const Key('import_folder_tile'),
-            icon: Icons.create_new_folder_rounded,
-            accent: BurnColors.laserAmber,
-            title: 'Import Album Folder',
-            subtitle: 'Select a folder containing an album\'s tracks & cover art',
-            onTap: () {
-              Navigator.of(context).pop();
-              onImportFolder();
-            },
-          ),
-          const SizedBox(height: 10),
-          _ImportOptionTile(
-            key: const Key('import_files_tile'),
-            icon: Icons.audio_file_rounded,
-            accent: BurnColors.laserCyan,
-            title: 'Import Audio Files',
-            subtitle: 'Pick individual MP3, FLAC, WAV, or M4A tracks',
-            onTap: () {
-              Navigator.of(context).pop();
-              onImportAudioFiles();
-            },
-          ),
-          const SizedBox(height: 10),
-          _ImportOptionTile(
-            key: const Key('import_zip_tile'),
-            icon: Icons.folder_zip_rounded,
-            accent: BurnColors.cdPrismViolet,
-            title: 'Import Bandcamp / Album ZIP',
-            subtitle: 'Unpack and index a .zip download automatically',
-            onTap: () {
-              Navigator.of(context).pop();
-              onImportZip();
-            },
-          ),
-          const SizedBox(height: 14),
-          const Divider(),
-          const SizedBox(height: 10),
-          _ImportOptionTile(
-            key: const Key('import_samples_tile'),
-            icon: Icons.auto_awesome_rounded,
-            accent: BurnColors.statusSuccess,
-            title: 'Load 4 Playable Sample Albums',
-            subtitle: 'Generates local WAV tracks + art for instant demo & burn tests',
-            onTap: () {
-              Navigator.of(context).pop();
-              onLoadSampleAlbums();
-            },
-          ),
-        ],
+            const SizedBox(height: BurnSpace.s250),
+            Text(
+              'IMPORT LOCAL MEDIA',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: BurnColors.textMuted,
+                  ),
+            ),
+            const SizedBox(height: BurnSpace.s075),
+            _ImportOptionTile(
+              key: const Key('import_folder_tile'),
+              icon: Icons.create_new_folder_rounded,
+              accent: BurnColors.laserAmber,
+              title: 'Import Album Folder',
+              subtitle:
+                  'Select a folder containing an album\'s tracks & cover art',
+              onTap: () {
+                Navigator.of(context).pop();
+                onImportFolder();
+              },
+            ),
+            _ImportOptionTile(
+              key: const Key('import_files_tile'),
+              icon: Icons.audio_file_rounded,
+              accent: BurnColors.laserCyan,
+              title: 'Import Audio Files',
+              subtitle: 'Pick individual MP3, FLAC, WAV, or M4A tracks',
+              onTap: () {
+                Navigator.of(context).pop();
+                onImportAudioFiles();
+              },
+            ),
+            _ImportOptionTile(
+              key: const Key('import_zip_tile'),
+              icon: Icons.folder_zip_rounded,
+              accent: BurnColors.cdPrismViolet,
+              title: 'Import Bandcamp / Album ZIP',
+              subtitle: 'Unpack and index a .zip download automatically',
+              onTap: () {
+                Navigator.of(context).pop();
+                onImportZip();
+              },
+            ),
+            _ImportOptionTile(
+              key: const Key('import_samples_tile'),
+              icon: Icons.auto_awesome_rounded,
+              accent: BurnColors.statusSuccess,
+              title: 'Load 4 Playable Sample Albums',
+              subtitle:
+                  'Generates local WAV tracks + art for instant demo & burn tests',
+              onTap: () {
+                Navigator.of(context).pop();
+                onLoadSampleAlbums();
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -372,33 +395,31 @@ class _ImportOptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: BurnColors.cabinetElevated,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          BurnHaptics.tap();
-          onTap();
-        },
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: BurnColors.cabinetBorder),
+    return InkWell(
+      borderRadius: BorderRadius.circular(BurnRadius.sm),
+      onTap: () {
+        BurnHaptics.tap();
+        onTap();
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: BurnSpace.s050,
+            vertical: BurnSpace.s100,
           ),
           child: Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(11),
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(BurnRadius.sm),
                 ),
-                child: Icon(icon, color: accent, size: 22),
+                child: Icon(icon, color: accent, size: 20),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: BurnSpace.s200),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -407,16 +428,13 @@ class _ImportOptionTile extends StatelessWidget {
                       title,
                       style: const TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: BurnSpace.s025),
                     Text(
                       subtitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: BurnColors.textSecondary,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                 ),
@@ -424,6 +442,7 @@ class _ImportOptionTile extends StatelessWidget {
               const Icon(
                 Icons.chevron_right_rounded,
                 color: BurnColors.textMuted,
+                size: 20,
               ),
             ],
           ),
