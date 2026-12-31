@@ -840,6 +840,7 @@ class DriftLibraryRepository implements LibraryRepository {
       await _recomputeAlbumStatsInTxn(trackRow.albumId);
     });
     await _storage.deleteLibraryFile(trackRow.filePath);
+    await _storage.deleteTrackLyricsFile(trackRow.albumId, trackId);
   }
 
   @override

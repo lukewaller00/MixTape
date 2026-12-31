@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/models/library_models.dart';
@@ -446,6 +448,211 @@ class _ImportOptionTile extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Long-press context menu sheet for an album card on the A–Z CD Shelf.
+class AlbumContextMenuSheet extends StatelessWidget {
+  const AlbumContextMenuSheet({
+    super.key,
+    required this.album,
+    required this.onEditAlbum,
+    required this.onBurnAlbum,
+    this.coverFile,
+    this.onDownloadLyrics,
+    this.onPlayAlbum,
+    this.onDeleteAlbum,
+  });
+
+  final Album album;
+  final File? coverFile;
+  final VoidCallback onEditAlbum;
+  final VoidCallback onBurnAlbum;
+  final VoidCallback? onDownloadLyrics;
+  final VoidCallback? onPlayAlbum;
+  final VoidCallback? onDeleteAlbum;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitleParts = <String>[
+      album.artistName,
+      '${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'}',
+      if (album.totalBytes > 0) formatBytes(album.totalBytes),
+    ];
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        BurnSpace.s250,
+        BurnSpace.s050,
+        BurnSpace.s250,
+        BurnLayout.modalBottomPadding(context),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                JewelCaseArt(
+                  albumTitle: album.title,
+                  artistName: album.artistName,
+                  coverFile: coverFile,
+                  isBurnedCd: album.isBurnedCd,
+                  size: 52,
+                  borderRadius: BurnRadius.sm,
+                ),
+                const SizedBox(width: BurnSpace.s150),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        album.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: BurnSpace.s025),
+                      Text(
+                        subtitleParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: BurnSpace.s200),
+            _ContextActionTile(
+              key: const Key('album_context_edit_btn'),
+              icon: Icons.edit_outlined,
+              iconColor: BurnColors.textPrimary,
+              title: 'Edit Album',
+              subtitle: 'Title, artist, year & cover art',
+              onTap: () {
+                Navigator.of(context).pop();
+                onEditAlbum();
+              },
+            ),
+            _ContextActionTile(
+              key: const Key('album_context_burn_btn'),
+              icon: Icons.album_rounded,
+              iconColor: BurnColors.laserAmber,
+              title: 'Burn / Send Copy',
+              subtitle: 'Send head-to-head or via QR Burn Code',
+              onTap: () {
+                Navigator.of(context).pop();
+                onBurnAlbum();
+              },
+            ),
+            if (onDownloadLyrics != null)
+              _ContextActionTile(
+                key: const Key('album_context_lyrics_btn'),
+                icon: Icons.lyrics_outlined,
+                iconColor: BurnColors.laserCyan,
+                title: 'Download Album Lyrics',
+                subtitle: 'Fetch synced lyrics for all tracks',
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onDownloadLyrics!();
+                },
+              ),
+            if (onPlayAlbum != null)
+              _ContextActionTile(
+                key: const Key('album_context_play_btn'),
+                icon: Icons.play_arrow_rounded,
+                iconColor: BurnColors.textPrimary,
+                title: 'Play Album',
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onPlayAlbum!();
+                },
+              ),
+            if (onDeleteAlbum != null) ...[
+              const SizedBox(height: BurnSpace.s050),
+              _ContextActionTile(
+                key: const Key('album_context_delete_btn'),
+                icon: Icons.delete_outline_rounded,
+                iconColor: BurnColors.statusError,
+                title: 'Delete Album',
+                titleColor: BurnColors.statusError,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onDeleteAlbum!();
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ContextActionTile extends StatelessWidget {
+  const _ContextActionTile({
+    super.key,
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    this.subtitle,
+    this.titleColor,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String? subtitle;
+  final Color? titleColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: BurnSpace.s050),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(BurnRadius.sm),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          minVerticalPadding: BurnSpace.s100,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: BurnSpace.s100,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BurnRadius.sm),
+          ),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: iconColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(BurnRadius.sm),
+            ),
+            child: Icon(icon, color: iconColor, size: 20),
+          ),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: titleColor ?? BurnColors.textPrimary,
+            ),
+          ),
+          subtitle: subtitle == null
+              ? null
+              : Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+          onTap: () {
+            BurnHaptics.tap();
+            onTap();
+          },
         ),
       ),
     );

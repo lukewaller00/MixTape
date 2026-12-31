@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:burndrop/core/models/library_models.dart';
 import 'package:burndrop/core/theme/theme.dart';
+import 'package:burndrop/features/lyrics/domain/lyrics_models.dart';
+import 'package:burndrop/features/lyrics/presentation/lyrics_editor_sheet.dart';
 import 'package:burndrop/features/player/domain/playback_state.dart';
 import 'package:burndrop/features/player/presentation/mini_player_bar.dart';
 import 'package:burndrop/features/player/presentation/now_playing_screen.dart';
@@ -270,6 +272,165 @@ void main() {
       await tester.tap(find.text('Sign-Off Static'));
       await tester.pump();
       expect(fakeController.lastSkippedIndex, 2);
+    });
+
+    testWidgets('NowPlayingView displays synced lyrics, seeks on tap, and triggers edit/download',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final tracks = _sampleTracks();
+      final state = BurnPlaybackState(
+        status: PlaybackStatus.playing,
+        album: _sampleBurnedAlbum(),
+        queue: tracks,
+        currentIndex: 1,
+        position: const Duration(seconds: 6),
+        duration: const Duration(seconds: 20),
+      );
+      final fakeController = _FakePlaybackController(state);
+      addTearDown(fakeController.dispose);
+
+      final lyrics = TrackLyrics.parseLrc(
+        trackId: tracks[1].id,
+        albumId: 'alb-1',
+        rawLrc:
+            '[00:02.00] First line\n[00:05.00] Active line\n[00:12.00] Future line',
+      );
+      Duration? sought;
+      var downloaded = false;
+      var edited = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BurnTheme.dark(),
+          home: NowPlayingView(
+            state: state,
+            controller: fakeController,
+            lyrics: lyrics,
+            onSeekToLyric: (d) => sought = d,
+            onDownloadLyrics: () => downloaded = true,
+            onEditLyrics: () => edited = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('now_playing_lyrics_card')), findsOneWidget);
+      expect(find.text('SYNCED'), findsOneWidget);
+      expect(find.text('Active line'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('now_playing_lyric_line_2')));
+      await tester.tap(find.byKey(const Key('now_playing_lyric_line_2')));
+      expect(sought, const Duration(seconds: 12));
+
+      await tester.tap(find.byKey(const Key('now_playing_lyrics_download_btn')));
+      expect(downloaded, isTrue);
+
+      await tester.tap(find.byKey(const Key('now_playing_lyrics_edit_btn')));
+      expect(edited, isTrue);
+    });
+
+    testWidgets('LyricsEditorSheet adjusts sync offset, pins range for splicer, and saves edits',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final tracks = _sampleTracks();
+      final album = _sampleBurnedAlbum();
+      final initial = TrackLyrics.parseLrc(
+        trackId: tracks[0].id,
+        albumId: album.id,
+        rawLrc: '[00:02.00] Line one\n[00:08.00] Line two\n[00:14.00] Line three',
+      );
+      TrackLyrics? savedLyrics;
+      int? spliceStart;
+      int? spliceEnd;
+
+      BuildContext? hostCtx;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BurnTheme.dark(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) {
+                hostCtx = ctx;
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      );
+
+      void openSheet() {
+        unawaited(
+          showModalBottomSheet<void>(
+            context: hostCtx!,
+            isScrollControlled: true,
+            builder: (_) => LyricsEditorSheet(
+              track: tracks[0],
+              album: album,
+              initialLyrics: initial,
+              onSave: (l) async => savedLyrics = l,
+              onEditSongFromLyrics: (start, end, _) {
+                spliceStart = start;
+                spliceEnd = end;
+              },
+            ),
+          ),
+        );
+      }
+
+      openSheet();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('lyrics_offset_plus_500')));
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('lyrics_offset_label'))).data,
+        '+0.5s',
+      );
+
+      await tester.tap(find.byKey(const Key('lyrics_save_btn')));
+      await tester.pumpAndSettle();
+      expect(savedLyrics?.offsetMs, 500);
+
+      // Re-open, shift +0.5s, pin In (line 0) & Out (line 2), jump to splicer
+      openSheet();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('lyrics_offset_plus_500')));
+      await tester.pump();
+
+      final syncListScrollable = find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      );
+
+      await tester.drag(syncListScrollable, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('lyrics_pin_in_0')));
+      await tester.pump();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('lyrics_pin_out_2')),
+        120,
+        scrollable: syncListScrollable,
+      );
+      await tester.drag(syncListScrollable, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('lyrics_pin_out_2')));
+      await tester.pump();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('lyrics_open_splicer_btn')),
+        -120,
+        scrollable: syncListScrollable,
+      );
+      await tester.drag(syncListScrollable, const Offset(0, 140));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('lyrics_open_splicer_btn')));
+      await tester.pumpAndSettle();
+      expect(spliceStart, 2500);
+      expect(spliceEnd, 14500);
     });
   });
 }

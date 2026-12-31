@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
@@ -19,10 +20,18 @@ class AudioSplicerRouteArgs {
   const AudioSplicerRouteArgs({
     this.initialFilePath,
     this.returnClipsToCaller = false,
+    this.initialStartMs,
+    this.initialEndMs,
+    this.initialSplitPointsMs = const [],
+    this.initialTitle,
   });
 
   final String? initialFilePath;
   final bool returnClipsToCaller;
+  final int? initialStartMs;
+  final int? initialEndMs;
+  final List<int> initialSplitPointsMs;
+  final String? initialTitle;
 }
 
 /// Interactive waveform Audio Splicer with trim handles, multi-track split
@@ -33,10 +42,18 @@ class AudioSplicerScreen extends ConsumerStatefulWidget {
     super.key,
     this.initialFilePath,
     this.returnClipsToCaller = false,
+    this.initialStartMs,
+    this.initialEndMs,
+    this.initialSplitPointsMs = const [],
+    this.initialTitle,
   });
 
   final String? initialFilePath;
   final bool returnClipsToCaller;
+  final int? initialStartMs;
+  final int? initialEndMs;
+  final List<int> initialSplitPointsMs;
+  final String? initialTitle;
 
   @override
   ConsumerState<AudioSplicerScreen> createState() => _AudioSplicerScreenState();
@@ -69,13 +86,15 @@ class _AudioSplicerScreenState extends ConsumerState<AudioSplicerScreen> {
   /// when slicing one long audio file into multiple tracks.
   final List<int> _splitPointsMs = [];
 
+  bool _appliedInitialRange = false;
+
   @override
   void initState() {
     super.initState();
     if (widget.initialFilePath != null &&
         widget.initialFilePath!.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _loadAudioFile(widget.initialFilePath!);
+        _loadAudioFile(widget.initialFilePath!, isInitialLoad: true);
       });
     }
   }
@@ -91,18 +110,23 @@ class _AudioSplicerScreenState extends ConsumerState<AudioSplicerScreen> {
   }
 
   Future<void> _pickAudioFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      allowMultiple: false,
-      type: FileType.custom,
-      allowedExtensions: kAllowedAudioExtensions.keys.toList(),
-    );
+    final result = Platform.isAndroid
+        ? await FilePicker.platform.pickFiles(
+            allowMultiple: false,
+            type: FileType.audio,
+          )
+        : await FilePicker.platform.pickFiles(
+            allowMultiple: false,
+            type: FileType.custom,
+            allowedExtensions: kAllowedAudioExtensions.keys.toList(),
+          );
     final path = result?.files.singleOrNull?.path;
     if (path != null && path.isNotEmpty) {
       await _loadAudioFile(path);
     }
   }
 
-  Future<void> _loadAudioFile(String path) async {
+  Future<void> _loadAudioFile(String path, {bool isInitialLoad = false}) async {
     await _stopPreview();
     setState(() {
       _filePath = path;
@@ -113,8 +137,14 @@ class _AudioSplicerScreenState extends ConsumerState<AudioSplicerScreen> {
     });
 
     final stem = p.basenameWithoutExtension(path);
-    _titleController.text =
-        stem.replaceAll(RegExp(r'[_-]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final presetTitle =
+        isInitialLoad && (widget.initialTitle?.trim().isNotEmpty ?? false)
+            ? widget.initialTitle!.trim()
+            : stem
+                .replaceAll(RegExp(r'[_-]+'), ' ')
+                .replaceAll(RegExp(r'\s+'), ' ')
+                .trim();
+    _titleController.text = presetTitle;
     _fileStemController.text = stem;
 
     try {
@@ -122,11 +152,32 @@ class _AudioSplicerScreenState extends ConsumerState<AudioSplicerScreen> {
       final analysis = await studio.analyzeFile(path, bucketCount: 96);
       if (!mounted) return;
       final dur = math.max(1000, analysis.durationMs).toDouble();
+      double start = 0;
+      double end = dur;
+      final presetSplits = <int>[];
+      if (isInitialLoad && !_appliedInitialRange) {
+        _appliedInitialRange = true;
+        if (widget.initialStartMs != null) {
+          start = widget.initialStartMs!.toDouble().clamp(0.0, dur - 500.0);
+        }
+        if (widget.initialEndMs != null) {
+          end = widget.initialEndMs!.toDouble().clamp(start + 500.0, dur);
+        }
+        for (final pt in widget.initialSplitPointsMs) {
+          if (pt > start + 250 && pt < end - 250) {
+            presetSplits.add(pt);
+          }
+        }
+        presetSplits.sort();
+      }
       setState(() {
         _analysis = analysis;
-        _startMs = 0;
-        _endMs = dur;
-        _playheadMs = 0;
+        _startMs = start;
+        _endMs = end;
+        _playheadMs = start;
+        _splitPointsMs
+          ..clear()
+          ..addAll(presetSplits);
         _isAnalyzing = false;
       });
     } catch (e) {

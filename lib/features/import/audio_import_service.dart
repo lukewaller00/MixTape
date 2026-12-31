@@ -6,6 +6,7 @@ import 'package:archive/archive_io.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
@@ -101,26 +102,62 @@ class ExtractedTrackMeta {
   final String? embeddedCoverExt;
 }
 
+/// Result returned by Android's native SAF (`ACTION_OPEN_DOCUMENT_TREE`)
+/// folder picker after copying supported audio & cover art into staging.
+@immutable
+class SafPickedDirectory {
+  const SafPickedDirectory({
+    this.cancelled = false,
+    this.folderName,
+    this.audioPaths = const [],
+    this.skippedUnsupported = 0,
+  });
+
+  final bool cancelled;
+  final String? folderName;
+  final List<String> audioPaths;
+  final int skippedUnsupported;
+}
+
+/// Injectable SAF directory picker hook (used on Android and in unit tests).
+typedef SafDirectoryPicker = Future<SafPickedDirectory?> Function(
+  String stagingDirPath,
+);
+
 /// Imports DRM-free local audio files, SAF/Files folders, and `.zip` album
 /// archives into BurnDrop's sandboxed library (`docs/ARCHITECTURE.md` §4 & §7).
 class AudioImportService {
   AudioImportService({
     required this.libraryRepository,
     required this.storage,
+    this.safDirectoryPicker,
   });
+
+  static const MethodChannel _mediaImportChannel =
+      MethodChannel('com.burndrop.burndrop/media_import');
 
   final LibraryRepository libraryRepository;
   final LibraryStorage storage;
+  final SafDirectoryPicker? safDirectoryPicker;
 
   /// Opens the platform file picker for one or more DRM-free audio files.
+  ///
+  /// Uses `FileType.audio` on Android so Scoped Storage providers never hide
+  /// `.flac`/`.opus` files; `importFiles(...)` strictly enforces allowlisted
+  /// extensions afterwards.
   Future<ImportResult> pickAndImportFiles({
     ImportDuplicateResolver? onDuplicate,
   }) async {
-    final picked = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
-      type: FileType.custom,
-      allowedExtensions: kAllowedAudioExtensions.keys.toList(),
-    );
+    final picked = Platform.isAndroid
+        ? await FilePicker.platform.pickFiles(
+            allowMultiple: true,
+            type: FileType.audio,
+          )
+        : await FilePicker.platform.pickFiles(
+            allowMultiple: true,
+            type: FileType.custom,
+            allowedExtensions: kAllowedAudioExtensions.keys.toList(),
+          );
     if (picked == null || picked.files.isEmpty) {
       return const ImportResult(cancelled: true);
     }
@@ -135,11 +172,78 @@ class AudioImportService {
     return importFiles(paths, onDuplicate: onDuplicate);
   }
 
+  Future<SafPickedDirectory?> _pickDirectoryViaAndroidSaf(
+    String stagingDirPath,
+  ) async {
+    try {
+      final raw = await _mediaImportChannel.invokeMapMethod<String, dynamic>(
+        'pickDirectorySaf',
+        {'stagingDir': stagingDirPath},
+      );
+      if (raw == null) return const SafPickedDirectory(cancelled: true);
+      final cancelled = raw['cancelled'] == true;
+      if (cancelled) return const SafPickedDirectory(cancelled: true);
+      final audioPaths = (raw['audioPaths'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .toList();
+      final skipped = (raw['skippedUnsupported'] as num?)?.toInt() ?? 0;
+      final folderName = raw['folderName'] as String?;
+      return SafPickedDirectory(
+        cancelled: false,
+        folderName: folderName,
+        audioPaths: audioPaths,
+        skippedUnsupported: skipped,
+      );
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Opens the platform folder / Android SAF directory picker and imports all
   /// audio albums inside it.
   Future<ImportResult> pickAndImportDirectory({
     ImportDuplicateResolver? onDuplicate,
   }) async {
+    if (safDirectoryPicker != null || Platform.isAndroid) {
+      final stagingDir = await storage.createStagingDir('saf-${_uuid.v4()}');
+      try {
+        final picker = safDirectoryPicker ?? _pickDirectoryViaAndroidSaf;
+        final safResult = await picker(stagingDir.path);
+        if (safResult != null) {
+          if (safResult.cancelled) {
+            return const ImportResult(cancelled: true);
+          }
+          if (safResult.audioPaths.isEmpty) {
+            final label = safResult.folderName?.trim().isNotEmpty == true
+                ? '"${safResult.folderName!.trim()}"'
+                : 'selected folder';
+            return ImportResult(
+              skippedUnsupportedFiles: safResult.skippedUnsupported,
+              warnings: [
+                'No supported DRM-free audio files found in $label.',
+              ],
+            );
+          }
+          final result = await importFiles(
+            safResult.audioPaths,
+            fallbackAlbumTitle: safResult.folderName,
+            onDuplicate: onDuplicate,
+          );
+          return ImportResult(
+            importedAlbums: result.importedAlbums,
+            skippedDuplicates: result.skippedDuplicates,
+            skippedUnsupportedFiles:
+                result.skippedUnsupportedFiles + safResult.skippedUnsupported,
+            warnings: result.warnings,
+          );
+        }
+      } finally {
+        try {
+          await storage.deleteStagingPath(stagingDir.path);
+        } catch (_) {}
+      }
+    }
+
     final dirPath = await FilePicker.platform.getDirectoryPath();
     if (dirPath == null || dirPath.isEmpty) {
       return const ImportResult(cancelled: true);

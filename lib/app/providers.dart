@@ -7,6 +7,8 @@ import '../core/models/models.dart';
 import '../core/storage/library_storage.dart';
 import '../features/import/audio_import_service.dart';
 import '../features/import/sample_album_generator.dart';
+import '../features/lyrics/data/lyrics_service.dart';
+import '../features/lyrics/domain/lyrics_models.dart';
 import '../features/player/data/burn_audio_handler.dart';
 import '../features/player/domain/playback_state.dart';
 import '../features/studio/data/audio_studio_service.dart';
@@ -155,4 +157,25 @@ final customAlbumBuilderServiceProvider =
     libraryRepository: ref.watch(libraryRepositoryProvider),
     storage: ref.watch(libraryStorageProvider),
   );
+});
+
+/// LRCLIB-backed local `.lrc` lyrics downloader, store, and reactive watcher.
+final lyricsServiceProvider = Provider<LyricsService>((ref) {
+  final service = LyricsService(storage: ref.watch(libraryStorageProvider));
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+/// Reactive synced/plain lyrics for a single track.
+final trackLyricsProvider = StreamProvider.family<
+    TrackLyrics?, ({String albumId, String trackId})>((ref, key) {
+  return ref
+      .watch(lyricsServiceProvider)
+      .watchTrackLyrics(key.albumId, key.trackId);
+});
+
+/// Reactive set of track IDs inside an album that have saved `.lrc` lyrics.
+final albumLyricsTrackIdsProvider =
+    StreamProvider.family<Set<String>, String>((ref, albumId) {
+  return ref.watch(lyricsServiceProvider).watchAlbumTracksWithLyrics(albumId);
 });

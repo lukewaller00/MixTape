@@ -24,6 +24,7 @@ class CdShelfView extends StatefulWidget {
     required this.settings,
     required this.onOpenAlbum,
     required this.onQuickBurnAlbum,
+    this.onAlbumLongPress,
     required this.onOpenReceive,
     required this.onOpenImport,
     required this.onOpenSettings,
@@ -41,6 +42,7 @@ class CdShelfView extends StatefulWidget {
   final AppSettings settings;
   final ValueChanged<Album> onOpenAlbum;
   final ValueChanged<Album> onQuickBurnAlbum;
+  final ValueChanged<Album>? onAlbumLongPress;
   final VoidCallback onOpenReceive;
   final VoidCallback onOpenImport;
   final VoidCallback onOpenSettings;
@@ -330,6 +332,7 @@ class _CdShelfViewState extends State<CdShelfView> {
                             resolveCoverFile: widget.resolveCoverFile,
                             onOpenAlbum: widget.onOpenAlbum,
                             onQuickBurnAlbum: widget.onQuickBurnAlbum,
+                            onAlbumLongPress: widget.onAlbumLongPress,
                           );
                         },
                       ),
@@ -361,6 +364,7 @@ class _ArtistShelfRow extends StatelessWidget {
     required this.cardWidth,
     required this.onOpenAlbum,
     required this.onQuickBurnAlbum,
+    this.onAlbumLongPress,
     this.resolveCoverFile,
   });
 
@@ -371,6 +375,7 @@ class _ArtistShelfRow extends StatelessWidget {
   final double cardWidth;
   final ValueChanged<Album> onOpenAlbum;
   final ValueChanged<Album> onQuickBurnAlbum;
+  final ValueChanged<Album>? onAlbumLongPress;
   final File? Function(String? coverPath)? resolveCoverFile;
 
   @override
@@ -396,7 +401,7 @@ class _ArtistShelfRow extends StatelessWidget {
                 width: cardWidth,
                 coverFile: resolveCoverFile?.call(album.coverPath),
                 onTap: () => onOpenAlbum(album),
-                onLongPress: () => onQuickBurnAlbum(album),
+                onLongPress: () => (onAlbumLongPress ?? onQuickBurnAlbum)(album),
               );
             },
           ),

@@ -37,16 +37,25 @@ class NearbyRadarPanel extends StatelessWidget {
             children: [
               _RadarBeaconDot(active: isScanning),
               const SizedBox(width: BurnSpace.s100),
-              const Text(
-                'NEARBY RADAR',
-                style: BurnTextStyles.rackLabel,
+              const Expanded(
+                child: Text(
+                  'NEARBY RADAR',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BurnTextStyles.rackLabel,
+                ),
               ),
-              const Spacer(),
-              Text(
-                peers.isEmpty
-                    ? (isScanning ? 'Scanning…' : 'Idle')
-                    : '${peers.length} ${peers.length == 1 ? 'device' : 'devices'}',
-                style: BurnTextStyles.deckReadoutMuted.copyWith(fontSize: 12),
+              const SizedBox(width: BurnSpace.s100),
+              Flexible(
+                flex: 0,
+                child: Text(
+                  peers.isEmpty
+                      ? (isScanning ? 'Scanning…' : 'Idle')
+                      : '${peers.length} ${peers.length == 1 ? 'device' : 'devices'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BurnTextStyles.deckReadoutMuted.copyWith(fontSize: 12),
+                ),
               ),
             ],
           ),

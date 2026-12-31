@@ -9,11 +9,13 @@ import '../core/models/models.dart';
 import '../core/storage/library_storage.dart';
 import '../core/theme/theme.dart';
 import '../features/burn/presentation/burn_screens.dart';
+import '../features/burn/presentation/transfer_hub_screen.dart';
 import '../features/burn/presentation/widgets/duplicate_album_dialog.dart';
 import '../features/import/audio_import_service.dart';
 import '../features/library/album_detail_view.dart';
 import '../features/library/cd_shelf_view.dart';
 import '../features/library/widgets/library_sheets.dart';
+import '../features/lyrics/presentation/lyrics_editor_sheet.dart';
 import '../features/player/domain/playback_state.dart';
 import '../features/player/presentation/mini_player_bar.dart';
 import '../features/player/presentation/now_playing_screen.dart';
@@ -69,7 +71,7 @@ final burnScreenBuilderProvider = Provider<BurnRouteBuilder>((ref) {
 });
 
 final receiveScreenBuilderProvider = Provider<ReceiveRouteBuilder>((ref) {
-  return (context, {resumeSessionId}) => BurnReceiveScreen(
+  return (context, {resumeSessionId}) => TransferHubScreen(
         resumeSessionId: resumeSessionId,
       );
 });
@@ -108,6 +110,19 @@ final routerProvider = Provider<GoRouter>((ref) {
               return PlaylistDetailView(playlistId: playlistId);
             },
           ),
+          GoRoute(
+            path: BurnRoutes.receive,
+            builder: (context, state) {
+              final resumeId = state.uri.queryParameters['resume'];
+              return Consumer(
+                builder: (context, ref, _) =>
+                    ref.watch(receiveScreenBuilderProvider)(
+                  context,
+                  resumeSessionId: resumeId,
+                ),
+              );
+            },
+          ),
         ],
       ),
       GoRoute(
@@ -130,6 +145,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           return AudioSplicerScreen(
             initialFilePath: args.initialFilePath,
             returnClipsToCaller: args.returnClipsToCaller,
+            initialStartMs: args.initialStartMs,
+            initialEndMs: args.initialEndMs,
+            initialSplitPointsMs: args.initialSplitPointsMs,
+            initialTitle: args.initialTitle,
           );
         },
       ),
@@ -143,20 +162,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, ref, _) => ref.watch(burnScreenBuilderProvider)(
               context,
               albumId,
-              resumeSessionId: resumeId,
-            ),
-          );
-        },
-      ),
-      GoRoute(
-        parentNavigatorKey: rootNavigatorKey,
-        path: BurnRoutes.receive,
-        builder: (context, state) {
-          final resumeId = state.uri.queryParameters['resume'];
-          return Consumer(
-            builder: (context, ref, _) =>
-                ref.watch(receiveScreenBuilderProvider)(
-              context,
               resumeSessionId: resumeId,
             ),
           );
@@ -294,7 +299,7 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
     } else if (index == 1) {
       context.go(BurnRoutes.playlists);
     } else if (index == 2) {
-      unawaited(context.push(BurnRoutes.receive));
+      context.go(BurnRoutes.receive);
     }
   }
 
@@ -308,9 +313,10 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
     final location = GoRouterState.of(context).uri.path;
     final isPlaylists = location == BurnRoutes.playlists ||
         location.startsWith('/playlist/');
+    final isReceive = location == BurnRoutes.receive;
     final isRootTab =
-        location == BurnRoutes.shelf || location == BurnRoutes.playlists;
-    final selectedIndex = isPlaylists ? 1 : 0;
+        location == BurnRoutes.shelf || location == BurnRoutes.playlists || isReceive;
+    final selectedIndex = isReceive ? 2 : (isPlaylists ? 1 : 0);
     final windowClass = BurnBreakpoints.of(context);
     final useRail = windowClass != WindowClass.compact;
     final showBottomNav = !useRail && isRootTab;
@@ -656,6 +662,99 @@ class _ShelfRouteScreenState extends ConsumerState<_ShelfRouteScreen> {
     );
   }
 
+  void _openAlbumContextMenu(Album album) {
+    final storage = ref.read(libraryStorageProvider);
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => AlbumContextMenuSheet(
+          album: album,
+          coverFile: _resolveCoverSafe(storage, album.coverPath),
+          onEditAlbum: () async {
+            final detail =
+                await ref.read(libraryRepositoryProvider).getAlbum(album.id);
+            if (!mounted || detail == null) return;
+            await showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              builder: (_) => AlbumEditorSheet(
+                detail: detail,
+                existingCoverFile:
+                    _resolveCoverSafe(storage, detail.album.coverPath),
+                onSave: (update) async {
+                  await ref
+                      .read(libraryRepositoryProvider)
+                      .updateAlbumMetadata(update);
+                },
+              ),
+            );
+          },
+          onBurnAlbum: () => unawaited(context.push(BurnRoutes.burn(album.id))),
+          onDownloadLyrics: () async {
+            final detail =
+                await ref.read(libraryRepositoryProvider).getAlbum(album.id);
+            if (!mounted || detail == null) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Downloading lyrics for "${album.title}"…'),
+              ),
+            );
+            final result = await ref
+                .read(lyricsServiceProvider)
+                .downloadAlbumLyrics(detail);
+            if (!mounted) return;
+            final message = result.downloadedCount > 0
+                ? 'Downloaded lyrics for ${result.downloadedCount} of ${result.totalCount} tracks.'
+                : (result.skippedCount == result.totalCount
+                    ? 'All tracks already have saved lyrics.'
+                    : 'No matching lyrics found online.');
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(message)),
+            );
+          },
+          onPlayAlbum: () async {
+            final detail =
+                await ref.read(libraryRepositoryProvider).getAlbum(album.id);
+            if (!mounted || detail == null || detail.tracks.isEmpty) return;
+            await ref.read(playbackControllerProvider).playAlbum(detail);
+          },
+          onDeleteAlbum: () async {
+            final confirmed = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Remove Album?'),
+                content: Text(
+                  'Delete "${album.title}" by ${album.artistName} and its local audio files from BurnDrop? This cannot be undone.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: BurnColors.statusError,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    child: const Text('Delete'),
+                  ),
+                ],
+              ),
+            );
+            if (confirmed != true || !mounted) return;
+            final playback = ref.read(playbackStateProvider).valueOrNull;
+            if (playback?.album?.id == album.id) {
+              await ref.read(playbackControllerProvider).stop();
+            }
+            await ref.read(libraryRepositoryProvider).deleteAlbum(album.id);
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sectionsAsync = ref.watch(shelfSectionsProvider);
@@ -701,7 +800,8 @@ class _ShelfRouteScreenState extends ConsumerState<_ShelfRouteScreen> {
             unawaited(context.push(BurnRoutes.albumDetail(album.id))),
         onQuickBurnAlbum: (album) =>
             unawaited(context.push(BurnRoutes.burn(album.id))),
-        onOpenReceive: () => unawaited(context.push(BurnRoutes.receive)),
+        onAlbumLongPress: _openAlbumContextMenu,
+        onOpenReceive: () => context.go(BurnRoutes.receive),
         onOpenImport: _openImportSheet,
         onOpenSettings: _openSettingsSheet,
         onOpenPlaylists: () => unawaited(context.push(BurnRoutes.playlists)),
@@ -711,14 +811,67 @@ class _ShelfRouteScreenState extends ConsumerState<_ShelfRouteScreen> {
   }
 }
 
-class _AlbumDetailRouteScreen extends ConsumerWidget {
+class _AlbumDetailRouteScreen extends ConsumerStatefulWidget {
   const _AlbumDetailRouteScreen({required this.albumId});
 
   final String albumId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detailAsync = ref.watch(albumDetailProvider(albumId));
+  ConsumerState<_AlbumDetailRouteScreen> createState() =>
+      _AlbumDetailRouteScreenState();
+}
+
+class _AlbumDetailRouteScreenState
+    extends ConsumerState<_AlbumDetailRouteScreen> {
+  bool _isDownloadingLyrics = false;
+  String? _lyricsProgressLabel;
+
+  Future<void> _downloadAlbumLyrics(AlbumDetail detail) async {
+    if (_isDownloadingLyrics) return;
+    setState(() {
+      _isDownloadingLyrics = true;
+      _lyricsProgressLabel = '0/${detail.tracks.length}';
+    });
+    try {
+      final result = await ref.read(lyricsServiceProvider).downloadAlbumLyrics(
+        detail,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() {
+            _lyricsProgressLabel = '${progress.completed}/${progress.total}';
+          });
+        },
+      );
+      if (!mounted) return;
+      final message = result.downloadedCount > 0
+          ? 'Downloaded lyrics for ${result.downloadedCount} of ${result.totalCount} tracks.'
+          : (result.skippedCount == result.totalCount
+              ? 'All tracks already have saved lyrics.'
+              : 'No matching lyrics found online.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not download lyrics: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isDownloadingLyrics = false;
+          _lyricsProgressLabel = null;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detailAsync = ref.watch(albumDetailProvider(widget.albumId));
+    final lyricsTrackIds =
+        ref.watch(albumLyricsTrackIdsProvider(widget.albumId)).valueOrNull ??
+            const <String>{};
     final playback =
         ref.watch(playbackStateProvider).valueOrNull ?? const BurnPlaybackState();
     final controller = ref.watch(playbackControllerProvider);
@@ -745,6 +898,9 @@ class _AlbumDetailRouteScreen extends ConsumerWidget {
           );
         }
 
+        final lyricsCount =
+            detail.tracks.where((t) => lyricsTrackIds.contains(t.id)).length;
+
         return AlbumDetailView(
           detail: detail,
           coverFile: _resolveCoverSafe(storage, detail.album.coverPath),
@@ -756,6 +912,10 @@ class _AlbumDetailRouteScreen extends ConsumerWidget {
             context,
             hasTrack: playback.hasTrack,
           ),
+          lyricsDownloadedCount: lyricsCount,
+          isDownloadingLyrics: _isDownloadingLyrics,
+          lyricsProgressLabel: _lyricsProgressLabel,
+          onDownloadAlbumLyrics: () => unawaited(_downloadAlbumLyrics(detail)),
           onBurnCopy: () => unawaited(context.push(BurnRoutes.burn(detail.album.id))),
           onPlayTrack: (index) => unawaited(
             controller.playAlbum(detail, initialTrackIndex: index),
@@ -850,22 +1010,124 @@ class _AlbumDetailRouteScreen extends ConsumerWidget {
   }
 }
 
-class _NowPlayingRouteScreen extends ConsumerWidget {
+class _NowPlayingRouteScreen extends ConsumerStatefulWidget {
   const _NowPlayingRouteScreen();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_NowPlayingRouteScreen> createState() =>
+      _NowPlayingRouteScreenState();
+}
+
+class _NowPlayingRouteScreenState
+    extends ConsumerState<_NowPlayingRouteScreen> {
+  bool _isDownloadingLyrics = false;
+
+  Future<void> _downloadLyrics(Album album, Track track) async {
+    if (_isDownloadingLyrics) return;
+    setState(() => _isDownloadingLyrics = true);
+    try {
+      final fetched = await ref
+          .read(lyricsServiceProvider)
+          .downloadTrackLyrics(album: album, track: track);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            fetched != null
+                ? (fetched.isSynced
+                    ? 'Downloaded synced lyrics.'
+                    : 'Downloaded plain lyrics.')
+                : 'No matching lyrics found on LRCLIB.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lyrics download failed: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isDownloadingLyrics = false);
+      }
+    }
+  }
+
+  void _openLyricsEditor(
+    Album album,
+    Track track,
+    BurnPlaybackState playback,
+  ) {
+    final lyricsKey = (albumId: album.id, trackId: track.id);
+    final currentLyrics = ref.read(trackLyricsProvider(lyricsKey)).valueOrNull;
+    final storage = ref.read(libraryStorageProvider);
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => LyricsEditorSheet(
+          track: track,
+          album: album,
+          initialLyrics: currentLyrics,
+          currentPlaybackPosition: playback.position,
+          onSave: (updated) async {
+            await ref.read(lyricsServiceProvider).saveTrackLyrics(updated);
+          },
+          onDownload: () => ref
+              .read(lyricsServiceProvider)
+              .downloadTrackLyrics(album: album, track: track),
+          onDelete: () => ref
+              .read(lyricsServiceProvider)
+              .deleteTrackLyrics(album.id, track.id),
+          onEditSongFromLyrics: (startMs, endMs, splitPointsMs) {
+            final absPath = storage.resolveLibraryFile(track.filePath).path;
+            unawaited(
+              context.push(
+                BurnRoutes.audioSplicer,
+                extra: AudioSplicerRouteArgs(
+                  initialFilePath: absPath,
+                  initialStartMs: startMs,
+                  initialEndMs: endMs,
+                  initialSplitPointsMs: splitPointsMs,
+                  initialTitle: track.title,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final playback =
         ref.watch(playbackStateProvider).valueOrNull ?? const BurnPlaybackState();
     final controller = ref.watch(playbackControllerProvider);
     final storage = ref.watch(libraryStorageProvider);
+    final album = playback.album;
+    final track = playback.currentTrack;
+    final lyrics = (album != null && track != null)
+        ? ref
+            .watch(trackLyricsProvider((albumId: album.id, trackId: track.id)))
+            .valueOrNull
+        : null;
 
     return NowPlayingView(
       state: playback,
       controller: controller,
-      coverFile: _resolveCoverSafe(storage, playback.album?.coverPath),
+      coverFile: _resolveCoverSafe(storage, album?.coverPath),
+      lyrics: lyrics,
+      isDownloadingLyrics: _isDownloadingLyrics,
       onClose: () => context.pop(),
       onBurnAlbum: (albumId) => unawaited(context.push(BurnRoutes.burn(albumId))),
+      onDownloadLyrics: (album != null && track != null)
+          ? () => unawaited(_downloadLyrics(album, track))
+          : null,
+      onEditLyrics: (album != null && track != null)
+          ? () => _openLyricsEditor(album, track, playback)
+          : null,
+      onSeekToLyric: (pos) => unawaited(controller.seek(pos)),
     );
   }
 }

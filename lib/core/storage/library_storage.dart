@@ -568,6 +568,23 @@ class LibraryStorage {
     }
   }
 
+  /// Resolves `<libraryRoot>/<albumId>/lyrics/<trackId>.lrc`.
+  File resolveTrackLyricsFile(String albumId, String trackId) {
+    _validateSingleIdSegment(albumId, label: 'albumId');
+    _validateSingleIdSegment(trackId, label: 'trackId');
+    return File(p.join(libraryRoot.path, albumId, 'lyrics', '$trackId.lrc'));
+  }
+
+  /// Best-effort deletion of a track's stored `.lrc` lyrics file.
+  Future<void> deleteTrackLyricsFile(String albumId, String trackId) async {
+    try {
+      final f = resolveTrackLyricsFile(albumId, trackId);
+      if (await f.exists()) {
+        await f.delete();
+      }
+    } catch (_) {}
+  }
+
   /// Measures byte size & SHA-256 of a committed file under [libraryRoot].
   Future<({int fileSizeBytes, String sha256})> measureAndHashLibraryFile(
     String relativePosixPath,

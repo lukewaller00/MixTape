@@ -213,9 +213,11 @@ class BurnReceiveScreen extends ConsumerStatefulWidget {
   const BurnReceiveScreen({
     super.key,
     this.resumeSessionId,
+    this.embedded = false,
   });
 
   final String? resumeSessionId;
+  final bool embedded;
 
   @override
   ConsumerState<BurnReceiveScreen> createState() => _BurnReceiveScreenState();
@@ -328,6 +330,7 @@ class _BurnReceiveScreenState extends ConsumerState<BurnReceiveScreen> {
         }
       },
       child: BurnSessionView(
+        embedded: widget.embedded,
         snapshot: snapshot,
         onClose: () => unawaited(_closeScreen()),
         onCancelTransfer: () => unawaited(controller.cancelTransfer()),

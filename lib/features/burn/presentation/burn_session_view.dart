@@ -113,6 +113,8 @@ class BurnSessionView extends StatelessWidget {
     this.onPlayCompletedAlbum,
     this.onViewInShelf,
     this.onBurnAnother,
+    this.embedded = false,
+    this.bottomInset = 0,
   });
 
   final BurnUiSnapshot snapshot;
@@ -133,12 +135,22 @@ class BurnSessionView extends StatelessWidget {
   final VoidCallback? onViewInShelf;
   final VoidCallback? onBurnAnother;
 
+  /// When `true`, renders only the scrollable transfer stage without an outer
+  /// `Scaffold` or `AppBar` (for embedding inside [TransferHubView]).
+  final bool embedded;
+  final double bottomInset;
+
   @override
   Widget build(BuildContext context) {
     final showLockOnRipple = snapshot.phase == TransferPhase.proximityLockOn ||
         snapshot.phase == TransferPhase.bleHandshake ||
         (snapshot.phase == TransferPhase.transportNegotiation &&
             snapshot.pendingOffer == null);
+
+    final stageStack = _buildStageStack(context, showLockOnRipple);
+    if (embedded) {
+      return stageStack;
+    }
 
     return Scaffold(
       backgroundColor: BurnColors.cabinetBg,
@@ -172,52 +184,58 @@ class BurnSessionView extends StatelessWidget {
             ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Main scrollable stage constrained cleanly on wider viewports
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  BurnSpace.s250,
-                  showLockOnRipple ? 116 : BurnSpace.s150,
-                  BurnSpace.s250,
-                  BurnSpace.s400 + MediaQuery.paddingOf(context).bottom,
+      body: stageStack,
+    );
+  }
+
+  Widget _buildStageStack(BuildContext context, bool showLockOnRipple) {
+    final safeBottom =
+        embedded ? bottomInset : MediaQuery.paddingOf(context).bottom;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Main scrollable stage constrained cleanly on wider viewports
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                BurnSpace.s250,
+                showLockOnRipple ? 116 : BurnSpace.s150,
+                BurnSpace.s250,
+                BurnSpace.s400 + safeBottom,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight -
+                          (showLockOnRipple ? 116 : BurnSpace.s150) -
+                          BurnSpace.s400 -
+                          safeBottom)
+                      .clamp(0.0, double.infinity),
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: (constraints.maxHeight -
-                            (showLockOnRipple ? 116 : BurnSpace.s150) -
-                            BurnSpace.s400 -
-                            MediaQuery.paddingOf(context).bottom)
-                        .clamp(0.0, double.infinity),
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 480),
-                      child: _buildPhaseBody(context),
-                    ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: _buildPhaseBody(context),
                   ),
                 ),
               ),
             ),
           ),
-          // NameDrop-style head-to-head magnetic ripple overlay
-          if (showLockOnRipple)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ProximityLockOnOverlay(
-                  peerName: snapshot.peerName ?? '',
-                  distanceMeters: snapshot.distanceMeters,
-                  triggerTier: snapshot.triggerTier,
-                  isSending: snapshot.isSending,
-                  statusLabel: _lockOnStatusText(),
-                ),
+        ),
+        // NameDrop-style head-to-head magnetic ripple overlay
+        if (showLockOnRipple)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ProximityLockOnOverlay(
+                peerName: snapshot.peerName ?? '',
+                distanceMeters: snapshot.distanceMeters,
+                triggerTier: snapshot.triggerTier,
+                isSending: snapshot.isSending,
+                statusLabel: _lockOnStatusText(),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 

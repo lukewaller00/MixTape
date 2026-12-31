@@ -9,10 +9,13 @@ import 'package:burndrop/core/storage/library_storage.dart';
 import 'package:burndrop/core/theme/theme.dart';
 import 'package:burndrop/features/burn/domain/burn_domain.dart';
 import 'package:burndrop/features/burn/presentation/burn_session_view.dart';
+import 'package:burndrop/features/burn/presentation/transfer_hub_screen.dart';
 import 'package:burndrop/features/burn/presentation/widgets/duplicate_album_dialog.dart';
 import 'package:burndrop/features/library/album_detail_view.dart';
 import 'package:burndrop/features/library/cd_shelf_view.dart';
 import 'package:burndrop/features/library/widgets/library_sheets.dart';
+import 'package:burndrop/features/lyrics/domain/lyrics_models.dart';
+import 'package:burndrop/features/lyrics/presentation/lyrics_editor_sheet.dart';
 import 'package:burndrop/features/player/data/burn_audio_handler.dart';
 import 'package:burndrop/features/player/domain/playback_state.dart';
 import 'package:burndrop/features/player/presentation/mini_player_bar.dart';
@@ -582,6 +585,8 @@ void main() {
           detail: sampleDetail,
           activeTrackId: 'tr-3',
           isPlaying: true,
+          lyricsDownloadedCount: 4,
+          onDownloadAlbumLyrics: () {},
           onBurnCopy: () {},
           onPlayTrack: (_) {},
           onDeleteAlbum: () {},
@@ -607,14 +612,30 @@ void main() {
       );
       addTearDown(playback.dispose);
 
+      final sampleLyrics = TrackLyrics.parseLrc(
+        trackId: sampleDetail.tracks[2].id,
+        albumId: sampleDetail.album.id,
+        rawLrc: '''
+[01:28.00] Streetlights bleeding through the rain
+[01:35.00] Amber glow on the dashboard glass
+[01:41.00] Cross the neon overpass tonight
+[01:48.00] Tape reels spinning soft and low
+[01:55.00] Static fades into the skyline
+''',
+      );
+
       await pumpAndCapture(
         tester,
         filename: '04_now_playing.png',
         child: NowPlayingView(
           state: playback.currentState,
           controller: playback,
+          lyrics: sampleLyrics,
           onClose: () {},
           onBurnAlbum: (_) {},
+          onDownloadLyrics: () {},
+          onEditLyrics: () {},
+          onSeekToLyric: (_) {},
         ),
       );
     });
@@ -709,7 +730,18 @@ void main() {
       await pumpAndCapture(
         tester,
         filename: '07_receive_cd_ready.png',
-        child: _buildBurnView(snap),
+        child: Scaffold(
+          backgroundColor: BurnColors.cabinetBg,
+          body: TransferHubView(
+            activeSection: TransferHubSection.receive,
+            onSectionChanged: (_) {},
+            shelfSections: sections,
+            onSendAlbum: (_) {},
+            onOpenScanQr: () {},
+            receiveBody: _buildEmbeddedBurnView(snap),
+          ),
+          bottomNavigationBar: _galleryReceiveBottomNav(),
+        ),
       );
     });
 
@@ -942,7 +974,126 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await capturePng(tester, captureKey, '18_dialog_duplicate_album.png');
     });
+
+    testWidgets('19 Transfer Hub Send Section', (tester) async {
+      await pumpAndCapture(
+        tester,
+        filename: '19_transfer_send_section.png',
+        child: Scaffold(
+          backgroundColor: BurnColors.cabinetBg,
+          body: TransferHubView(
+            activeSection: TransferHubSection.send,
+            onSectionChanged: (_) {},
+            shelfSections: sections,
+            onSendAlbum: (_) {},
+            receiveBody: const SizedBox.shrink(),
+          ),
+          bottomNavigationBar: _galleryReceiveBottomNav(),
+        ),
+      );
+    });
+
+    testWidgets('20 Album Context Menu Sheet', (tester) async {
+      await _captureModalSheet(
+        tester,
+        configurePhoneViewport,
+        capturePng,
+        filename: '20_sheet_album_context_menu.png',
+        sheet: AlbumContextMenuSheet(
+          album: sampleDetail.album,
+          onEditAlbum: () {},
+          onBurnAlbum: () {},
+          onDownloadLyrics: () {},
+          onPlayAlbum: () {},
+          onDeleteAlbum: () {},
+        ),
+      );
+    });
+
+    testWidgets('21 Lyrics & Song Editor Sheet', (tester) async {
+      final sampleLyrics = TrackLyrics.parseLrc(
+        trackId: sampleDetail.tracks[2].id,
+        albumId: sampleDetail.album.id,
+        rawLrc: '''
+[01:28.00] Streetlights bleeding through the rain
+[01:35.00] Amber glow on the dashboard glass
+[01:41.00] Cross the neon overpass tonight
+[01:48.00] Tape reels spinning soft and low
+[01:55.00] Static fades into the skyline
+''',
+      );
+
+      await _captureModalSheet(
+        tester,
+        configurePhoneViewport,
+        capturePng,
+        filename: '21_sheet_lyrics_editor.png',
+        sheet: LyricsEditorSheet(
+          track: sampleDetail.tracks[2],
+          album: sampleDetail.album,
+          initialLyrics: sampleLyrics,
+          currentPlaybackPosition: const Duration(minutes: 1, seconds: 42),
+          initialStartLineIndex: 1,
+          initialEndLineIndex: 3,
+          onSave: (_) async {},
+          onDownload: () async => sampleLyrics,
+          onEditSongFromLyrics: (_, _, _) {},
+        ),
+      );
+    });
   });
+}
+
+Widget _buildEmbeddedBurnView(BurnUiSnapshot snapshot) {
+  return BurnSessionView(
+    embedded: true,
+    snapshot: snapshot,
+    onClose: () {},
+    onCancelTransfer: () {},
+    onSelectPeer: (_) {},
+    onOpenQrSheet: () {},
+    onRequestPermissions: () {},
+    onAcceptOffer: () {},
+    onDeclineOffer: () {},
+    onDuplicateChoice: (_) {},
+    onResumeTransfer: () {},
+    onDiscardPaused: () {},
+    onRetry: () {},
+    onToggleAutoAccept: (_) {},
+    onEnableOffGridHotspot: () {},
+    onPlayCompletedAlbum: (_) {},
+    onViewInShelf: () {},
+    onBurnAnother: () {},
+  );
+}
+
+Widget _galleryReceiveBottomNav() {
+  return DecoratedBox(
+    decoration: const BoxDecoration(
+      border: Border(top: BorderSide(color: BurnColors.cabinetHairline)),
+    ),
+    child: NavigationBar(
+      selectedIndex: 2,
+      onDestinationSelected: (_) {},
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.album_outlined),
+          selectedIcon: Icon(Icons.album_rounded),
+          label: 'Shelf',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.queue_music_outlined),
+          selectedIcon: Icon(Icons.queue_music_rounded),
+          label: 'Playlists',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.wifi_tethering_rounded),
+          selectedIcon: Icon(Icons.wifi_tethering_rounded),
+          label: 'Receive',
+        ),
+      ],
+    ),
+  );
 }
 
 Widget _buildBurnView(BurnUiSnapshot snapshot) {

@@ -914,7 +914,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
 
-        expect(find.byKey(const Key('album_detail_burn_copy_btn')), findsOneWidget);
+        expect(find.byKey(const Key('album_detail_play_btn')), findsOneWidget);
+        expect(find.byKey(const Key('album_detail_burn_copy_btn')), findsNothing);
         expect(find.text('Tape Warmup'), findsOneWidget);
         expect(find.text('Oxide Sky'), findsOneWidget);
         expect(find.text('Side B Fade'), findsOneWidget);
@@ -964,11 +965,11 @@ void main() {
           await tester.pump();
         }
 
-        // 6. Tap Hero "Burn Copy" -> opens real BurnSendScreen (zero placeholders!)
-        await tester.ensureVisible(
-          find.byKey(const Key('album_detail_burn_copy_btn')),
-        );
-        await tester.tap(find.byKey(const Key('album_detail_burn_copy_btn')));
+        // 6. Open "Burn / Send Copy" from overflow menu -> opens real BurnSendScreen
+        await tester.tap(find.byKey(const Key('album_detail_menu')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.byKey(const Key('album_detail_menu_burn')));
         await pumpUntilFound(find.byKey(const Key('burn_header_qr_btn')));
 
         expect(find.text('BURN COPY'), findsOneWidget);
@@ -980,21 +981,35 @@ void main() {
         await pumpUntilGone(find.byKey(const Key('burn_close_btn')));
         await tester.pump(const Duration(milliseconds: 400));
 
-        // Navigate back to Shelf -> tap "Receive CD" -> opens real BurnReceiveScreen
+        // Navigate back to Shelf -> tap Receive tab -> opens TransferHubScreen
         await tester.pageBack();
-        await pumpUntilGone(find.byKey(const Key('album_detail_burn_copy_btn')));
+        await pumpUntilGone(find.byKey(const Key('album_detail_play_btn')));
         await tester.pump(const Duration(milliseconds: 400));
 
         await tester.tap(find.byKey(const Key('shelf_receive_cd_btn')));
-        await pumpUntilFound(find.byKey(const Key('burn_header_qr_btn')));
+        await pumpUntilFound(find.byKey(const Key('transfer_hub_send_segment')));
 
-        expect(find.text('RECEIVE CD'), findsOneWidget);
-        expect(find.textContaining('Preparing Blank CD receiver'), findsNothing);
+        expect(find.byKey(const Key('transfer_hub_receive_segment')), findsOneWidget);
         expect(find.byKey(const Key('burn_header_qr_btn')), findsOneWidget);
+        expect(find.text('Ready to Receive'), findsOneWidget);
 
-        // Close BurnReceiveScreen cleanly
-        await tester.tap(find.byKey(const Key('burn_close_btn')));
-        await pumpUntilGone(find.byKey(const Key('burn_close_btn')));
+        // Switch to Send section inside Receive tab and verify album list
+        await tester.tap(find.byKey(const Key('transfer_hub_send_segment')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byKey(const Key('transfer_send_section')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('transfer_send_section')),
+            matching: find.text('Cassette Horizons'),
+          ),
+          findsOneWidget,
+        );
+
+        // Return to Receive tab cleanly
+        await tester.tap(find.byKey(const Key('transfer_hub_receive_segment')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
 
         expect(tester.takeException(), isNull);
       },

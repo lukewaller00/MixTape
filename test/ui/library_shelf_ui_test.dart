@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:burndrop/app/app.dart';
@@ -5,6 +6,7 @@ import 'package:burndrop/app/providers.dart';
 import 'package:burndrop/core/models/models.dart';
 import 'package:burndrop/core/storage/library_storage.dart';
 import 'package:burndrop/core/theme/theme.dart';
+import 'package:burndrop/features/burn/presentation/transfer_hub_screen.dart';
 import 'package:burndrop/features/import/sample_album_generator.dart';
 import 'package:burndrop/features/library/album_detail_view.dart';
 import 'package:burndrop/features/library/cd_shelf_view.dart';
@@ -274,12 +276,13 @@ void main() {
       expect(find.byKey(const Key('spine_scrubber_bubble')), findsNothing);
     });
 
-    testWidgets('AlbumDetailView shows hero Burn Copy CTA, provenance badge, and tracklist',
+    testWidgets('AlbumDetailView promotes Play + Download Lyrics and moves Burn Copy to overflow menu',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(412, 915));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       var burnTapped = false;
+      var lyricsTapped = false;
       int? playedTrackIndex;
       final created = DateTime.utc(2026, 2, 14);
       final artist = Artist(
@@ -342,20 +345,28 @@ void main() {
             onBurnCopy: () => burnTapped = true,
             onPlayTrack: (idx) => playedTrackIndex = idx,
             onDeleteAlbum: () {},
+            onDownloadAlbumLyrics: () => lyricsTapped = true,
           ),
         ),
       );
       await tester.pump();
 
-      expect(find.byKey(const Key('album_detail_burn_copy_btn')), findsOneWidget);
-      expect(find.text('Burn Copy'), findsOneWidget);
+      expect(find.byKey(const Key('album_detail_burn_copy_btn')), findsNothing);
+      expect(find.byKey(const Key('album_detail_play_btn')), findsOneWidget);
+      expect(find.byKey(const Key('album_detail_lyrics_btn')), findsOneWidget);
       expect(find.byKey(const Key('album_detail_provenance')), findsOneWidget);
       expect(
         find.textContaining("Burned from Maya's Pixel •"),
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const Key('album_detail_burn_copy_btn')));
+      await tester.tap(find.byKey(const Key('album_detail_lyrics_btn')));
+      expect(lyricsTapped, isTrue);
+
+      await tester.tap(find.byKey(const Key('album_detail_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('album_detail_menu_burn')));
+      await tester.pumpAndSettle();
       expect(burnTapped, isTrue);
 
       await tester.scrollUntilVisible(
@@ -365,6 +376,164 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('album_track_1')));
       expect(playedTrackIndex, 1);
+    });
+
+    testWidgets('Shelf long-press invokes context menu handler and AlbumContextMenuSheet exposes Edit & Burn',
+        (tester) async {
+      final sections = [
+        _section(
+          id: '1',
+          artistName: 'Analog Drift',
+          albumTitle: 'Tape Warmup',
+          year: 2020,
+        ),
+        _section(
+          id: '2',
+          artistName: 'The Midnight Press',
+          albumTitle: 'Late Night FM',
+          year: 2019,
+        ),
+      ];
+      final targetAlbum = sections.first.albums.first;
+      Album? longPressed;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BurnTheme.dark(),
+          home: CdShelfView(
+            sections: sections,
+            settings: const AppSettings(),
+            onOpenAlbum: (_) {},
+            onQuickBurnAlbum: (_) {},
+            onAlbumLongPress: (alb) => longPressed = alb,
+            onOpenReceive: () {},
+            onOpenImport: () {},
+            onOpenSettings: () {},
+            onLoadSampleAlbums: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.longPress(find.byKey(Key('album_card_${targetAlbum.id}')));
+      expect(longPressed?.id, targetAlbum.id);
+
+      var editTapped = false;
+      var burnTapped = false;
+      BuildContext? hostCtx;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BurnTheme.dark(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) {
+                hostCtx = ctx;
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      );
+
+      unawaited(
+        showModalBottomSheet<void>(
+          context: hostCtx!,
+          isScrollControlled: true,
+          builder: (_) => AlbumContextMenuSheet(
+            album: targetAlbum,
+            onEditAlbum: () => editTapped = true,
+            onBurnAlbum: () => burnTapped = true,
+            onDownloadLyrics: () {},
+            onPlayAlbum: () {},
+            onDeleteAlbum: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('album_context_edit_btn')), findsOneWidget);
+      expect(find.byKey(const Key('album_context_burn_btn')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('album_context_edit_btn')));
+      await tester.pumpAndSettle();
+      expect(editTapped, isTrue);
+
+      unawaited(
+        showModalBottomSheet<void>(
+          context: hostCtx!,
+          isScrollControlled: true,
+          builder: (_) => AlbumContextMenuSheet(
+            album: targetAlbum,
+            onEditAlbum: () => editTapped = true,
+            onBurnAlbum: () => burnTapped = true,
+            onDownloadLyrics: () {},
+            onPlayAlbum: () {},
+            onDeleteAlbum: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('album_context_burn_btn')));
+      await tester.pumpAndSettle();
+      expect(burnTapped, isTrue);
+    });
+
+    testWidgets('TransferHubView switches cleanly between Receive and Send sections and filters albums',
+        (tester) async {
+      final sections = [
+        _section(
+          id: '1',
+          artistName: 'Analog Drift',
+          albumTitle: 'Tape Warmup',
+          year: 2020,
+        ),
+        _section(
+          id: '2',
+          artistName: 'The Midnight Press',
+          albumTitle: 'Late Night FM',
+          year: 2019,
+        ),
+      ];
+      var section = TransferHubSection.receive;
+      Album? sentAlbum;
+
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (ctx, setState) => MaterialApp(
+            theme: BurnTheme.dark(),
+            home: TransferHubView(
+              activeSection: section,
+              onSectionChanged: (next) => setState(() => section = next),
+              receiveBody: const Center(child: Text('RECEIVE BODY')),
+              shelfSections: sections,
+              onSendAlbum: (alb) => sentAlbum = alb,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('RECEIVE BODY'), findsOneWidget);
+      expect(find.byKey(const Key('transfer_hub_send_segment')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('transfer_hub_send_segment')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('transfer_send_section')), findsOneWidget);
+      expect(find.text('Late Night FM'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('transfer_send_search')),
+        'Late Night',
+      );
+      await tester.pump();
+      expect(find.text('Late Night FM'), findsOneWidget);
+      expect(find.text('Tape Warmup'), findsNothing);
+
+      final lateNight = sections
+          .expand((s) => s.albums)
+          .firstWhere((a) => a.title == 'Late Night FM');
+      await tester.tap(find.byKey(Key('transfer_send_album_${lateNight.id}')));
+      expect(sentAlbum?.id, lateNight.id);
     });
 
     testWidgets('LibrarySettingsSheet toggles Ignore leading "The" and Burn SFX',
@@ -501,7 +670,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.byKey(const Key('album_detail_burn_copy_btn')), findsOneWidget);
+      expect(find.byKey(const Key('album_detail_play_btn')), findsOneWidget);
+      expect(find.byKey(const Key('album_detail_burn_copy_btn')), findsNothing);
       await tester.scrollUntilVisible(
         find.byKey(const Key('album_track_0')),
         120,

@@ -1,13 +1,14 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../../core/models/library_models.dart';
 import '../../../core/theme/theme.dart';
 
-/// Full-bleed Album Detail screen whose cover artwork fills the top edge-to-edge
-/// and smoothly extracts & fades the cover's color palette into the action
-/// buttons and tracklist underneath.
+/// Album Detail screen displaying the full unobstructed album cover edge-to-edge
+/// above the album title, with the cover-derived color gradient fading out from
+/// directly under the artwork through the metadata, action buttons, and tracklist.
 class AlbumDetailView extends StatefulWidget {
   const AlbumDetailView({
     super.key,
@@ -24,6 +25,10 @@ class AlbumDetailView extends StatefulWidget {
     this.onAddTrackToPlaylist,
     this.onDeleteTrack,
     this.onReorderTracks,
+    this.lyricsDownloadedCount = 0,
+    this.isDownloadingLyrics = false,
+    this.lyricsProgressLabel,
+    this.onDownloadAlbumLyrics,
   });
 
   final AlbumDetail detail;
@@ -39,6 +44,10 @@ class AlbumDetailView extends StatefulWidget {
   final ValueChanged<Track>? onAddTrackToPlaylist;
   final ValueChanged<Track>? onDeleteTrack;
   final Future<void> Function(List<String> orderedTrackIds)? onReorderTracks;
+  final int lyricsDownloadedCount;
+  final bool isDownloadingLyrics;
+  final String? lyricsProgressLabel;
+  final VoidCallback? onDownloadAlbumLyrics;
 
   @override
   State<AlbumDetailView> createState() => _AlbumDetailViewState();
@@ -96,8 +105,13 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
     final totalDuration = Duration(milliseconds: detail.totalDurationMs);
     final hasMultiDisc = tracks.map((t) => t.discNumber).toSet().length > 1;
     final palette = _palette;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final coverHeight = (screenWidth * 0.96).clamp(340.0, 440.0);
+    final size = MediaQuery.sizeOf(context);
+    final isShortViewport = size.height < 680;
+    final coverHeight = isShortViewport
+        ? math.min(size.width, size.height * 0.46).clamp(220.0, 320.0)
+        : size.width.clamp(320.0, 440.0);
+    final coverRatio = (coverHeight / size.height).clamp(0.25, 0.65);
+    final underCoverColor = Color.lerp(palette.coverTop, palette.base, 0.45)!;
 
     final metaParts = <String>[
       if (album.releaseYear != null) '${album.releaseYear}',
@@ -109,8 +123,9 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
     return Scaffold(
       backgroundColor: palette.deep,
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // Continuous album-derived gradient filling the entire page seamlessly
+          // Continuous album-derived gradient fading out from under the cover
           Positioned.fill(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 280),
@@ -120,18 +135,24 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    palette.base,
+                    underCoverColor,
+                    underCoverColor,
                     palette.base,
                     palette.deep,
                   ],
-                  stops: const [0.0, 0.44, 1.0],
+                  stops: [
+                    0.0,
+                    coverRatio,
+                    (coverRatio + 0.18).clamp(0.0, 0.92),
+                    1.0,
+                  ],
                 ),
               ),
             ),
           ),
           CustomScrollView(
             slivers: [
-              // Full-bleed edge-to-edge album cover header fading into palette.base
+              // Full unobstructed edge-to-edge album cover above metadata
               SliverToBoxAdapter(
                 child: SizedBox(
                   height: coverHeight,
@@ -153,97 +174,83 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
                         top: 0,
                         left: 0,
                         right: 0,
-                        height: 112,
+                        height: 96,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [
-                                Colors.black.withValues(alpha: 0.42),
+                                Colors.black.withValues(alpha: 0.36),
                                 Colors.transparent,
                               ],
                             ),
                           ),
                         ),
                       ),
-                      // Seamless bottom fade straight into palette.base
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.transparent,
-                                Colors.transparent,
-                                palette.base.withValues(alpha: 0.44),
-                                palette.base.withValues(alpha: 0.88),
-                                palette.base,
-                              ],
-                              stops: const [0.0, 0.40, 0.65, 0.87, 1.0],
-                            ),
-                          ),
-                        ),
-                      ),
-              // Album identity anchored cleanly into the bottom fade
-              Positioned(
-                left: BurnSpace.s250,
-                right: BurnSpace.s250,
-                bottom: BurnSpace.s100,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (album.isBurnedCd || album.isCustom) ...[
-                      _AlbumTagPill(
-                        label: album.isBurnedCd
-                            ? 'BURNED CD-R'
-                            : 'CUSTOM ALBUM',
-                        color: album.isBurnedCd
-                            ? BurnColors.laserCyan
-                            : palette.accent,
-                      ),
-                      const SizedBox(height: BurnSpace.s100),
                     ],
-                    Text(
-                      album.title,
-                      key: const Key('album_detail_title'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: BurnSpace.s050),
-                    Text(
-                      album.artistName,
-                      key: const Key('album_detail_artist'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.white.withValues(alpha: 0.86),
-                      ),
-                    ),
-                    const SizedBox(height: BurnSpace.s075),
-                    Text(
-                      metaParts.join(' · '),
-                      style: BurnTextStyles.deckReadoutMuted.copyWith(
-                        fontSize: 12,
-                        color: Colors.white.withValues(alpha: 0.62),
-                      ),
-                    ),
-                    if (album.isBurnedCd) ...[
-                      const SizedBox(height: BurnSpace.s150),
-                      CdrProvenanceBadge(
-                        key: const Key('album_detail_provenance'),
-                        burnedFromName: album.burnedFromName,
-                        burnedAt: album.burnedAt,
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
+              // Album identity placed cleanly below the full cover over the fade
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    BurnSpace.s250,
+                    BurnSpace.s250,
+                    BurnSpace.s250,
+                    BurnSpace.s0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (album.isBurnedCd || album.isCustom) ...[
+                        _AlbumTagPill(
+                          label: album.isBurnedCd
+                              ? 'BURNED CD-R'
+                              : 'CUSTOM ALBUM',
+                          color: album.isBurnedCd
+                              ? BurnColors.laserCyan
+                              : palette.accent,
+                        ),
+                        const SizedBox(height: BurnSpace.s100),
+                      ],
+                      Text(
+                        album.title,
+                        key: const Key('album_detail_title'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: BurnSpace.s050),
+                      Text(
+                        album.artistName,
+                        key: const Key('album_detail_artist'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white.withValues(alpha: 0.86),
+                        ),
+                      ),
+                      const SizedBox(height: BurnSpace.s075),
+                      Text(
+                        metaParts.join(' · '),
+                        style: BurnTextStyles.deckReadoutMuted.copyWith(
+                          fontSize: 12,
+                          color: Colors.white.withValues(alpha: 0.62),
+                        ),
+                      ),
+                      if (album.isBurnedCd) ...[
+                        const SizedBox(height: BurnSpace.s150),
+                        CdrProvenanceBadge(
+                          key: const Key('album_detail_provenance'),
+                          burnedFromName: album.burnedFromName,
+                          burnedAt: album.burnedAt,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -262,7 +269,7 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
                       Expanded(
                         flex: 6,
                         child: FilledButton.icon(
-                          key: const Key('album_detail_burn_copy_btn'),
+                          key: const Key('album_detail_play_btn'),
                           style: FilledButton.styleFrom(
                             backgroundColor: palette.accent,
                             foregroundColor: palette.onAccent,
@@ -275,47 +282,71 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
                               borderRadius: BorderRadius.circular(BurnRadius.sm),
                             ),
                           ),
-                          onPressed: () {
-                            BurnHaptics.lockOnPulse();
-                            widget.onBurnCopy();
-                          },
-                          icon: const Icon(Icons.album_rounded, size: 18),
-                          label: const Text('Burn Copy'),
-                        ),
-                      ),
-                      const SizedBox(width: BurnSpace.s150),
-                      Expanded(
-                        flex: 5,
-                        child: FilledButton.icon(
-                          key: const Key('album_detail_play_btn'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.12),
-                            foregroundColor: BurnColors.textPrimary,
-                            disabledBackgroundColor:
-                                Colors.white.withValues(alpha: 0.05),
-                            elevation: 0,
-                            minimumSize: const Size(
-                              BurnTouch.minTarget,
-                              BurnTouch.minTarget,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(BurnRadius.sm),
-                              side: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.14),
-                              ),
-                            ),
-                          ),
                           onPressed: tracks.isEmpty
                               ? null
                               : () {
                                   BurnHaptics.tap();
                                   widget.onPlayTrack(0);
                                 },
-                          icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                          icon: const Icon(Icons.play_arrow_rounded, size: 22),
                           label: const Text('Play Album'),
                         ),
                       ),
+                      if (widget.onDownloadAlbumLyrics != null) ...[
+                        const SizedBox(width: BurnSpace.s150),
+                        Expanded(
+                          flex: 5,
+                          child: FilledButton.icon(
+                            key: const Key('album_detail_lyrics_btn'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.12),
+                              foregroundColor: BurnColors.textPrimary,
+                              disabledBackgroundColor:
+                                  Colors.white.withValues(alpha: 0.05),
+                              elevation: 0,
+                              minimumSize: const Size(
+                                BurnTouch.minTarget,
+                                BurnTouch.minTarget,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(BurnRadius.sm),
+                                side: BorderSide(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                ),
+                              ),
+                            ),
+                            onPressed: tracks.isEmpty ||
+                                    widget.isDownloadingLyrics
+                                ? null
+                                : () {
+                                    BurnHaptics.tap();
+                                    widget.onDownloadAlbumLyrics!();
+                                  },
+                            icon: widget.isDownloadingLyrics
+                                ? SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: palette.accent,
+                                    ),
+                                  )
+                                : const Icon(Icons.lyrics_outlined, size: 18),
+                            label: Text(
+                              widget.isDownloadingLyrics
+                                  ? (widget.lyricsProgressLabel ??
+                                      'Downloading…')
+                                  : (widget.lyricsDownloadedCount > 0
+                                      ? 'Lyrics · ${widget.lyricsDownloadedCount}/${tracks.length}'
+                                      : 'Download Lyrics'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -525,102 +556,151 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
             ],
           ),
           // Floating translucent top controls layered cleanly over full-bleed cover
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Row(
-                children: [
-                  if (Navigator.of(context).canPop())
-                    _FloatingCircleButton(
-                      tooltip: 'Back',
-                      icon: Icons.arrow_back_rounded,
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                  const Spacer(),
-                  if (widget.onEditAlbum != null) ...[
-                    _FloatingCircleButton(
-                      key: const Key('album_detail_edit_btn'),
-                      tooltip: 'Edit Album Metadata',
-                      icon: Icons.edit_outlined,
-                      onPressed: () {
-                        BurnHaptics.tap();
-                        widget.onEditAlbum!();
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.36),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.10),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Row(
+                  children: [
+                    if (Navigator.of(context).canPop())
+                      _FloatingCircleButton(
+                        tooltip: 'Back',
+                        icon: Icons.arrow_back_rounded,
+                        onPressed: () => Navigator.of(context).maybePop(),
                       ),
-                    ),
-                    child: PopupMenuButton<String>(
-                      key: const Key('album_detail_menu'),
-                      constraints: const BoxConstraints(
-                        minWidth: BurnTouch.minTarget,
-                        minHeight: BurnTouch.minTarget,
-                      ),
-                      icon: const Icon(
-                        Icons.more_vert_rounded,
-                        color: BurnColors.textPrimary,
-                        size: 20,
-                      ),
-                      color: BurnColors.cabinetElevated,
-                      onSelected: (choice) {
-                        if (choice == 'edit' && widget.onEditAlbum != null) {
+                    const Spacer(),
+                    if (widget.onEditAlbum != null) ...[
+                      _FloatingCircleButton(
+                        key: const Key('album_detail_edit_btn'),
+                        tooltip: 'Edit Album Metadata',
+                        icon: Icons.edit_outlined,
+                        onPressed: () {
+                          BurnHaptics.tap();
                           widget.onEditAlbum!();
-                        } else if (choice == 'reorder' &&
-                            widget.onReorderTracks != null) {
-                          _openReorderDialog(context, tracks);
-                        } else if (choice == 'delete') {
-                          _confirmDelete(context, album);
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        if (widget.onEditAlbum != null)
-                          const PopupMenuItem<String>(
-                            value: 'edit',
-                            child: Row(
-                              children: [
-                                Icon(Icons.edit_outlined, size: 20),
-                                SizedBox(width: 10),
-                                Text('Edit Album Metadata'),
-                              ],
-                            ),
-                          ),
-                        if (widget.onReorderTracks != null && tracks.length > 1)
-                          const PopupMenuItem<String>(
-                            value: 'reorder',
-                            child: Row(
-                              children: [
-                                Icon(Icons.reorder_rounded, size: 20),
-                                SizedBox(width: 10),
-                                Text('Reorder Tracks'),
-                              ],
-                            ),
-                          ),
-                        const PopupMenuItem<String>(
-                          value: 'delete',
-                          child: Row(
-                            children: [
-                              Icon(Icons.delete_outline_rounded,
-                                  color: BurnColors.statusError, size: 20),
-                              SizedBox(width: 10),
-                              Text(
-                                'Delete Album',
-                                style: TextStyle(color: BurnColors.statusError),
-                              ),
-                            ],
-                          ),
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.36),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.10),
                         ),
-                      ],
+                      ),
+                      child: PopupMenuButton<String>(
+                        key: const Key('album_detail_menu'),
+                        constraints: const BoxConstraints(
+                          minWidth: BurnTouch.minTarget,
+                          minHeight: BurnTouch.minTarget,
+                        ),
+                        icon: const Icon(
+                          Icons.more_vert_rounded,
+                          color: BurnColors.textPrimary,
+                          size: 20,
+                        ),
+                        color: BurnColors.cabinetElevated,
+                        onSelected: (choice) {
+                          if (choice == 'burn') {
+                            BurnHaptics.lockOnPulse();
+                            widget.onBurnCopy();
+                          } else if (choice == 'edit' &&
+                              widget.onEditAlbum != null) {
+                            widget.onEditAlbum!();
+                          } else if (choice == 'reorder' &&
+                              widget.onReorderTracks != null) {
+                            _openReorderDialog(context, tracks);
+                          } else if (choice == 'delete') {
+                            _confirmDelete(context, album);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem<String>(
+                            key: Key('album_detail_menu_burn'),
+                            value: 'burn',
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.album_rounded,
+                                  color: BurnColors.laserAmber,
+                                  size: 20,
+                                ),
+                                SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    'Burn / Send Copy',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (widget.onEditAlbum != null)
+                            const PopupMenuItem<String>(
+                              value: 'edit',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.edit_outlined, size: 20),
+                                  SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      'Edit Album Metadata',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (widget.onReorderTracks != null &&
+                              tracks.length > 1)
+                            const PopupMenuItem<String>(
+                              value: 'reorder',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.reorder_rounded, size: 20),
+                                  SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      'Reorder Tracks',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          const PopupMenuItem<String>(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                Icon(Icons.delete_outline_rounded,
+                                    color: BurnColors.statusError, size: 20),
+                                SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    'Delete Album',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: BurnColors.statusError,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

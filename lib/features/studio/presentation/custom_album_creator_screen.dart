@@ -90,11 +90,16 @@ class _CustomAlbumCreatorScreenState
   }
 
   Future<void> _pickDownloadedTracks() async {
-    final result = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
-      type: FileType.custom,
-      allowedExtensions: kAllowedAudioExtensions.keys.toList(),
-    );
+    final result = Platform.isAndroid
+        ? await FilePicker.platform.pickFiles(
+            allowMultiple: true,
+            type: FileType.audio,
+          )
+        : await FilePicker.platform.pickFiles(
+            allowMultiple: true,
+            type: FileType.custom,
+            allowedExtensions: kAllowedAudioExtensions.keys.toList(),
+          );
     if (result == null) return;
     final paths = result.paths.whereType<String>().toList();
     await _ingestExternalPaths(paths);
