@@ -26,6 +26,7 @@ import '../features/studio/presentation/album_editor_sheet.dart';
 import '../features/studio/presentation/audio_splicer_screen.dart';
 import '../features/studio/presentation/custom_album_creator_screen.dart';
 import '../features/studio/presentation/track_editor_sheet.dart';
+import 'floating_bottom_dock.dart';
 import 'providers.dart';
 
 /// Canonical `go_router` route paths for BurnDrop.
@@ -90,35 +91,54 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: BurnRoutes.shelf,
-            builder: (context, state) => const _ShelfRouteScreen(),
+            pageBuilder: (context, state) => buildTabFadeTransitionPage(
+              key: state.pageKey,
+              child: const _ShelfRouteScreen(),
+            ),
           ),
           GoRoute(
             path: BurnRoutes.albumDetailPattern,
-            builder: (context, state) {
+            pageBuilder: (context, state) {
               final albumId = state.pathParameters['albumId'] ?? '';
-              return _AlbumDetailRouteScreen(albumId: albumId);
+              final previewAlbum = state.extra is Album ? state.extra as Album : null;
+              return buildAlbumDetailTransitionPage(
+                key: state.pageKey,
+                child: _AlbumDetailRouteScreen(
+                  albumId: albumId,
+                  previewAlbum: previewAlbum,
+                ),
+              );
             },
           ),
           GoRoute(
             path: BurnRoutes.playlists,
-            builder: (context, state) => const PlaylistsView(),
+            pageBuilder: (context, state) => buildTabFadeTransitionPage(
+              key: state.pageKey,
+              child: const PlaylistsView(),
+            ),
           ),
           GoRoute(
             path: BurnRoutes.playlistDetailPattern,
-            builder: (context, state) {
+            pageBuilder: (context, state) {
               final playlistId = state.pathParameters['playlistId'] ?? '';
-              return PlaylistDetailView(playlistId: playlistId);
+              return buildModalFadeScaleTransitionPage(
+                key: state.pageKey,
+                child: PlaylistDetailView(playlistId: playlistId),
+              );
             },
           ),
           GoRoute(
             path: BurnRoutes.receive,
-            builder: (context, state) {
+            pageBuilder: (context, state) {
               final resumeId = state.uri.queryParameters['resume'];
-              return Consumer(
-                builder: (context, ref, _) =>
-                    ref.watch(receiveScreenBuilderProvider)(
-                  context,
-                  resumeSessionId: resumeId,
+              return buildTabFadeTransitionPage(
+                key: state.pageKey,
+                child: Consumer(
+                  builder: (context, ref, _) =>
+                      ref.watch(receiveScreenBuilderProvider)(
+                    context,
+                    resumeSessionId: resumeId,
+                  ),
                 ),
               );
             },
@@ -128,41 +148,50 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: BurnRoutes.customAlbumCreator,
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final paths = state.extra is List<String>
               ? state.extra as List<String>
               : const <String>[];
-          return CustomAlbumCreatorScreen(initialExternalPaths: paths);
+          return buildModalFadeScaleTransitionPage(
+            key: state.pageKey,
+            child: CustomAlbumCreatorScreen(initialExternalPaths: paths),
+          );
         },
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: BurnRoutes.audioSplicer,
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final args = state.extra is AudioSplicerRouteArgs
               ? state.extra as AudioSplicerRouteArgs
               : const AudioSplicerRouteArgs();
-          return AudioSplicerScreen(
-            initialFilePath: args.initialFilePath,
-            returnClipsToCaller: args.returnClipsToCaller,
-            initialStartMs: args.initialStartMs,
-            initialEndMs: args.initialEndMs,
-            initialSplitPointsMs: args.initialSplitPointsMs,
-            initialTitle: args.initialTitle,
+          return buildModalFadeScaleTransitionPage(
+            key: state.pageKey,
+            child: AudioSplicerScreen(
+              initialFilePath: args.initialFilePath,
+              returnClipsToCaller: args.returnClipsToCaller,
+              initialStartMs: args.initialStartMs,
+              initialEndMs: args.initialEndMs,
+              initialSplitPointsMs: args.initialSplitPointsMs,
+              initialTitle: args.initialTitle,
+            ),
           );
         },
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: BurnRoutes.burnPattern,
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final albumId = state.pathParameters['albumId'] ?? '';
           final resumeId = state.uri.queryParameters['resume'];
-          return Consumer(
-            builder: (context, ref, _) => ref.watch(burnScreenBuilderProvider)(
-              context,
-              albumId,
-              resumeSessionId: resumeId,
+          return buildModalFadeScaleTransitionPage(
+            key: state.pageKey,
+            child: Consumer(
+              builder: (context, ref, _) => ref.watch(burnScreenBuilderProvider)(
+                context,
+                albumId,
+                resumeSessionId: resumeId,
+              ),
             ),
           );
         },
@@ -170,7 +199,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: BurnRoutes.nowPlaying,
-        builder: (context, state) => const _NowPlayingRouteScreen(),
+        pageBuilder: (context, state) => buildNowPlayingTransitionPage(
+          key: state.pageKey,
+          child: const _NowPlayingRouteScreen(),
+        ),
       ),
     ],
   );
@@ -199,6 +231,10 @@ class _LibraryShell extends ConsumerStatefulWidget {
 
 class _LibraryShellState extends ConsumerState<_LibraryShell> {
   StreamSubscription<List<String>>? _sharedFilesSub;
+  bool _isMiniPlayerCollapsed = false;
+  double _scrollDeltaAccum = 0;
+  String? _lastLocation;
+  bool _hadTrack = false;
 
   @override
   void initState() {
@@ -303,6 +339,42 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
     }
   }
 
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollEndNotification) {
+      _scrollDeltaAccum = 0;
+      return false;
+    }
+    if (notification is ScrollUpdateNotification) {
+      if (notification.metrics.maxScrollExtent <= 0) return false;
+      if (notification.metrics.pixels <= 8) {
+        _scrollDeltaAccum = 0;
+        if (_isMiniPlayerCollapsed) {
+          setState(() => _isMiniPlayerCollapsed = false);
+        }
+        return false;
+      }
+      if (notification.metrics.pixels >= notification.metrics.maxScrollExtent) {
+        return false;
+      }
+      final delta = notification.scrollDelta ?? 0;
+      if (delta == 0) return false;
+      if ((_scrollDeltaAccum > 0 && delta < 0) ||
+          (_scrollDeltaAccum < 0 && delta > 0)) {
+        _scrollDeltaAccum = 0;
+      }
+      _scrollDeltaAccum += delta;
+      if (_scrollDeltaAccum >= 24 && !_isMiniPlayerCollapsed) {
+        _scrollDeltaAccum = 0;
+        setState(() => _isMiniPlayerCollapsed = true);
+      } else if (_scrollDeltaAccum <= -16 && _isMiniPlayerCollapsed) {
+        _scrollDeltaAccum = 0;
+        setState(() => _isMiniPlayerCollapsed = false);
+      }
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final playbackAsync = ref.watch(playbackStateProvider);
@@ -311,6 +383,17 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
     final storage = ref.watch(libraryStorageProvider);
 
     final location = GoRouterState.of(context).uri.path;
+    if (location != _lastLocation) {
+      _lastLocation = location;
+      _isMiniPlayerCollapsed = false;
+      _scrollDeltaAccum = 0;
+    }
+    if (playback.hasTrack && !_hadTrack) {
+      _isMiniPlayerCollapsed = false;
+      _scrollDeltaAccum = 0;
+    }
+    _hadTrack = playback.hasTrack;
+
     final isPlaylists = location == BurnRoutes.playlists ||
         location.startsWith('/playlist/');
     final isReceive = location == BurnRoutes.receive;
@@ -321,40 +404,44 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
     final useRail = windowClass != WindowClass.compact;
     final showBottomNav = !useRail && isRootTab;
 
-    final contentStack = Stack(
-      children: [
-        Positioned.fill(child: widget.child),
-        if (playback.hasTrack)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Align(
-              alignment:
-                  useRail ? Alignment.bottomCenter : Alignment.bottomCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: useRail
-                      ? BurnLayout.miniPlayerMaxWidth
-                      : double.infinity,
-                ),
-                child: MiniPlayerBarView(
-                  state: playback,
-                  coverFile:
-                      _resolveCoverSafe(storage, playback.album?.coverPath),
-                  onTogglePlayPause: () =>
-                      unawaited(controller.togglePlayPause()),
-                  onSkipNext: () => unawaited(controller.skipToNext()),
-                  onTap: () => context.push(BurnRoutes.nowPlaying),
-                  applyBottomSafeArea: !showBottomNav,
-                ),
-              ),
-            ),
-          ),
-      ],
+    final coverFile = _resolveCoverSafe(storage, playback.album?.coverPath);
+    final scrollAwareChild = NotificationListener<ScrollNotification>(
+      onNotification: _handleScrollNotification,
+      child: widget.child,
     );
 
     if (useRail) {
+      final railStack = Stack(
+        children: [
+          Positioned.fill(child: scrollAwareChild),
+          if (playback.hasTrack)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: BurnLayout.miniPlayerMaxWidth,
+                  ),
+                  child: MiniPlayerBarView(
+                    state: playback,
+                    coverFile: coverFile,
+                    onTogglePlayPause: () =>
+                        unawaited(controller.togglePlayPause()),
+                    onSkipPrevious: () =>
+                        unawaited(controller.skipToPrevious()),
+                    onSkipNext: () => unawaited(controller.skipToNext()),
+                    onTap: () => context.push(BurnRoutes.nowPlaying),
+                    applyBottomSafeArea: true,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+
       return Scaffold(
         backgroundColor: BurnColors.cabinetBg,
         body: Row(
@@ -431,7 +518,7 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
               thickness: 1,
               color: BurnColors.cabinetHairline,
             ),
-            Expanded(child: contentStack),
+            Expanded(child: railStack),
           ],
         ),
       );
@@ -439,39 +526,30 @@ class _LibraryShellState extends ConsumerState<_LibraryShell> {
 
     return Scaffold(
       backgroundColor: BurnColors.cabinetBg,
-      body: contentStack,
-      bottomNavigationBar: showBottomNav
-          ? DecoratedBox(
-              decoration: const BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: BurnColors.cabinetHairline),
-                ),
-              ),
-              child: NavigationBar(
+      body: Stack(
+        children: [
+          Positioned.fill(child: scrollAwareChild),
+          if (showBottomNav || playback.hasTrack)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: FloatingBottomDock(
+                showBottomNav: showBottomNav,
                 selectedIndex: selectedIndex,
                 onDestinationSelected: _onSelectDestination,
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.album_outlined),
-                    selectedIcon: Icon(Icons.album_rounded),
-                    label: 'Shelf',
-                  ),
-                  NavigationDestination(
-                    key: Key('shelf_playlists_btn'),
-                    icon: Icon(Icons.queue_music_outlined),
-                    selectedIcon: Icon(Icons.queue_music_rounded),
-                    label: 'Playlists',
-                  ),
-                  NavigationDestination(
-                    key: Key('shelf_receive_cd_btn'),
-                    icon: Icon(Icons.wifi_tethering_rounded),
-                    selectedIcon: Icon(Icons.wifi_tethering_rounded),
-                    label: 'Receive',
-                  ),
-                ],
+                playback: playback,
+                coverFile: coverFile,
+                isCollapsed: _isMiniPlayerCollapsed,
+                onTogglePlayPause: () =>
+                    unawaited(controller.togglePlayPause()),
+                onSkipPrevious: () => unawaited(controller.skipToPrevious()),
+                onSkipNext: () => unawaited(controller.skipToNext()),
+                onOpenNowPlaying: () => context.push(BurnRoutes.nowPlaying),
               ),
-            )
-          : null,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -793,11 +871,13 @@ class _ShelfRouteScreenState extends ConsumerState<_ShelfRouteScreen> {
         bottomInset: BurnLayout.miniPlayerClearance(
           context,
           hasTrack: playback.hasTrack,
+          includeFloatingNav: true,
         ),
         resumableBanner: const ShelfResumableBurnBanner(),
         resolveCoverFile: (coverPath) => _resolveCoverSafe(storage, coverPath),
-        onOpenAlbum: (album) =>
-            unawaited(context.push(BurnRoutes.albumDetail(album.id))),
+        onOpenAlbum: (album) => unawaited(
+          context.push(BurnRoutes.albumDetail(album.id), extra: album),
+        ),
         onQuickBurnAlbum: (album) =>
             unawaited(context.push(BurnRoutes.burn(album.id))),
         onAlbumLongPress: _openAlbumContextMenu,
@@ -812,9 +892,13 @@ class _ShelfRouteScreenState extends ConsumerState<_ShelfRouteScreen> {
 }
 
 class _AlbumDetailRouteScreen extends ConsumerStatefulWidget {
-  const _AlbumDetailRouteScreen({required this.albumId});
+  const _AlbumDetailRouteScreen({
+    required this.albumId,
+    this.previewAlbum,
+  });
 
   final String albumId;
+  final Album? previewAlbum;
 
   @override
   ConsumerState<_AlbumDetailRouteScreen> createState() =>
@@ -878,12 +962,38 @@ class _AlbumDetailRouteScreenState
     final storage = ref.watch(libraryStorageProvider);
 
     return detailAsync.when(
-      loading: () => const Scaffold(
-        backgroundColor: BurnColors.cabinetBg,
-        body: Center(
-          child: CircularProgressIndicator(color: BurnColors.laserAmber),
-        ),
-      ),
+      loading: () {
+        final preview = widget.previewAlbum;
+        if (preview != null) {
+          return AlbumDetailView(
+            detail: AlbumDetail(
+              album: preview,
+              artist: Artist(
+                id: preview.artistId,
+                name: preview.artistName,
+                sortKey: '',
+                createdAt: preview.createdAt,
+              ),
+              tracks: const [],
+            ),
+            coverFile: _resolveCoverSafe(storage, preview.coverPath),
+            bottomInset: BurnLayout.miniPlayerClearance(
+              context,
+              hasTrack: playback.hasTrack,
+            ),
+            onBurnCopy: () =>
+                unawaited(context.push(BurnRoutes.burn(preview.id))),
+            onPlayTrack: (_) {},
+            onDeleteAlbum: () {},
+          );
+        }
+        return const Scaffold(
+          backgroundColor: BurnColors.cabinetBg,
+          body: Center(
+            child: CircularProgressIndicator(color: BurnColors.laserAmber),
+          ),
+        );
+      },
       error: (err, _) => Scaffold(
         backgroundColor: BurnColors.cabinetBg,
         appBar: AppBar(title: const Text('Album')),

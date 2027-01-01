@@ -9,10 +9,10 @@ import '../../../core/theme/theme.dart';
 import '../../lyrics/domain/lyrics_models.dart';
 import '../domain/playback_state.dart';
 
-/// Full-bleed Now Playing view displaying the entire unobstructed album cover
-/// above the track metadata, with the cover-derived color gradient fading out
-/// from directly under the artwork into the scrub bar, transport controls,
-/// tracklist drawer, and synced lyrics section (`docs/PRD.md` §4 Journey D).
+/// Now Playing view framing the square `1:1` album cover centered with even
+/// edge padding aligned to the dedicated top bar buttons, over a seamless
+/// cover-derived gradient flowing through the playback controls, tracklist
+/// drawer, and synced lyrics section (`docs/PRD.md` §4 Journey D).
 class NowPlayingView extends StatefulWidget {
   const NowPlayingView({
     super.key,
@@ -145,16 +145,14 @@ class _NowPlayingViewState extends State<NowPlayingView> {
       backgroundColor: palette.deep,
       body: LayoutBuilder(
         builder: (context, constraints) {
+          const horizontalMargin = BurnSpace.s300;
           final isCompact = constraints.maxHeight < 680;
-          final coverHeight = isCompact
-              ? math
-                  .min(constraints.maxWidth, constraints.maxHeight * 0.44)
-                  .clamp(180.0, 320.0)
-              : math
-                  .min(constraints.maxWidth, constraints.maxHeight * 0.48)
-                  .clamp(240.0, 440.0);
-          final coverRatio =
-              (coverHeight / constraints.maxHeight).clamp(0.25, 0.65);
+          final maxCoverWidth = (constraints.maxWidth - horizontalMargin * 2)
+              .clamp(160.0, 420.0);
+          final maxCoverHeight =
+              constraints.maxHeight * (isCompact ? 0.38 : 0.42);
+          final coverSize =
+              math.min(maxCoverWidth, maxCoverHeight).clamp(160.0, 380.0);
           final underCoverColor =
               Color.lerp(palette.coverTop, palette.base, 0.45)!;
           final totalMs = state.duration.inMilliseconds > 0
@@ -169,7 +167,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
           return Stack(
             fit: StackFit.expand,
             children: [
-              // Continuous album-derived gradient fading out from under the cover
+              // Continuous album-derived gradient across header, artwork frame, and controls
               Positioned.fill(
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 280),
@@ -180,75 +178,166 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                       end: Alignment.bottomCenter,
                       colors: [
                         underCoverColor,
-                        underCoverColor,
                         palette.base,
                         palette.deep,
                       ],
-                      stops: [
-                        0.0,
-                        coverRatio,
-                        (coverRatio + 0.20).clamp(0.0, 0.92),
-                        1.0,
-                      ],
+                      stops: const [0.0, 0.46, 1.0],
                     ),
                   ),
                 ),
               ),
-              // Scrollable unobstructed artwork + seamless controls + synced lyrics
-              SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Full unobstructed edge-to-edge album cover (no CD graphic)
-                    SizedBox(
-                      height: coverHeight,
-                      width: double.infinity,
-                      child: Stack(
-                        fit: StackFit.expand,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Dedicated top bar aligned flush with the framed album cover edges
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalMargin,
+                        isCompact ? BurnSpace.s100 : BurnSpace.s150,
+                        horizontalMargin,
+                        BurnSpace.s100,
+                      ),
+                      child: Row(
                         children: [
-                          KeyedSubtree(
-                            key: const Key('now_playing_spinning_disc'),
-                            child: FullBleedAlbumArtwork(
-                              albumTitle: album.title,
-                              artistName: album.artistName,
-                              coverFile: widget.coverFile,
-                              palette: palette,
-                              showDiscAccent: false,
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.10),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                width: 1,
+                              ),
+                            ),
+                            child: IconButton(
+                              key: const Key('now_playing_close'),
+                              tooltip: 'Close Now Playing',
+                              constraints: const BoxConstraints(
+                                minWidth: BurnTouch.minTarget,
+                                minHeight: BurnTouch.minTarget,
+                              ),
+                              onPressed: widget.onClose ??
+                                  () => Navigator.of(context).maybePop(),
+                              icon: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 26,
+                                color: BurnColors.textPrimary,
+                              ),
                             ),
                           ),
-                          // Subtle top vignette for floating header legibility
-                          Positioned(
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            height: 96,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.black.withValues(alpha: 0.38),
-                                    Colors.transparent,
-                                  ],
-                                ),
+                          Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'NOW PLAYING',
+                                    style: BurnTextStyles.rackLabel.copyWith(
+                                      fontSize: 9.5,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.72),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    album.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: BurnColors.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.10),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                width: 1,
+                              ),
+                            ),
+                            child: IconButton(
+                              key: const Key('now_playing_tracklist_btn'),
+                              tooltip: 'Album Tracklist (${state.queue.length})',
+                              constraints: const BoxConstraints(
+                                minWidth: BurnTouch.minTarget,
+                                minHeight: BurnTouch.minTarget,
+                              ),
+                              onPressed: () {
+                                BurnHaptics.tap();
+                                _openTracklistDrawer(
+                                  context,
+                                  album,
+                                  state.queue,
+                                  state.currentIndex,
+                                  palette,
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.queue_music_rounded,
+                                size: 22,
+                                color: BurnColors.textPrimary,
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    // Balanced cover-tinted controls anchored cleanly below the cover
-                    Padding(
+                  ),
+                  // Scrollable centered artwork frame + seamless controls + synced lyrics
+                  Expanded(
+                    child: SingleChildScrollView(
                       padding: EdgeInsets.fromLTRB(
-                        BurnSpace.s300,
-                        isCompact ? BurnSpace.s150 : BurnSpace.s250,
-                        BurnSpace.s300,
+                        horizontalMargin,
+                        isCompact ? BurnSpace.s100 : BurnSpace.s200,
+                        horizontalMargin,
                         BurnSpace.s300 + bottomPadding,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // Centered framed 1:1 album cover (no CD graphic)
+                          Center(
+                            child: Container(
+                              width: coverSize,
+                              height: coverSize,
+                              decoration: BoxDecoration(
+                                borderRadius:
+                                    BorderRadius.circular(BurnRadius.md),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                  width: 1,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius:
+                                    BorderRadius.circular(BurnRadius.md - 1),
+                                child: KeyedSubtree(
+                                  key: const Key('now_playing_spinning_disc'),
+                                  child: FullBleedAlbumArtwork(
+                                    albumTitle: album.title,
+                                    artistName: album.artistName,
+                                    coverFile: widget.coverFile,
+                                    palette: palette,
+                                    showDiscAccent: false,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            height:
+                                isCompact ? BurnSpace.s150 : BurnSpace.s300,
+                          ),
                           if (album.isBurnedCd) ...[
                             Align(
                               alignment: Alignment.centerLeft,
@@ -481,45 +570,6 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                             height:
                                 isCompact ? BurnSpace.s150 : BurnSpace.s250,
                           ),
-                          // Seamless translucent glass tracklist drawer trigger
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              key: const Key('now_playing_tracklist_btn'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor:
-                                    Colors.white.withValues(alpha: 0.10),
-                                foregroundColor: BurnColors.textPrimary,
-                                elevation: 0,
-                                minimumSize: const Size(
-                                  BurnTouch.minTarget,
-                                  BurnTouch.minTarget,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(BurnRadius.sm),
-                                  side: BorderSide(
-                                    color: Colors.white.withValues(alpha: 0.14),
-                                  ),
-                                ),
-                              ),
-                              onPressed: () => _openTracklistDrawer(
-                                context,
-                                album,
-                                state.queue,
-                                state.currentIndex,
-                                palette,
-                              ),
-                              icon: const Icon(
-                                Icons.queue_music_rounded,
-                                size: 18,
-                              ),
-                              label: Text(
-                                'Album Tracklist (${state.queue.length})',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: BurnSpace.s250),
                           // Synced lyrics panel underneath the player controls
                           _buildLyricsCard(
                             context,
@@ -529,105 +579,8 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-              // Floating translucent top bar layered over full-bleed artwork
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: Row(
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.34),
-                            shape: BoxShape.circle,
-                          ),
-                          child: IconButton(
-                            key: const Key('now_playing_close'),
-                            tooltip: 'Close Now Playing',
-                            onPressed: widget.onClose ??
-                                () => Navigator.of(context).maybePop(),
-                            icon: const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: 26,
-                              color: BurnColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'NOW PLAYING',
-                                  style: BurnTextStyles.rackLabel.copyWith(
-                                    fontSize: 9.5,
-                                    color: Colors.white.withValues(alpha: 0.76),
-                                    shadows: [
-                                      Shadow(
-                                        color:
-                                            Colors.black.withValues(alpha: 0.45),
-                                        blurRadius: 8,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  album.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: BurnColors.textPrimary,
-                                    shadows: [
-                                      Shadow(
-                                        color:
-                                            Colors.black.withValues(alpha: 0.45),
-                                        blurRadius: 8,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (widget.onBurnAlbum != null)
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.34),
-                              shape: BoxShape.circle,
-                            ),
-                            child: IconButton(
-                              key: const Key('now_playing_burn_cta'),
-                              tooltip: 'Burn Copy of Album',
-                              onPressed: () {
-                                BurnHaptics.tap();
-                                widget.onBurnAlbum!(album.id);
-                              },
-                              icon: Icon(
-                                Icons.album_rounded,
-                                size: 20,
-                                color: palette.accent,
-                              ),
-                            ),
-                          )
-                        else
-                          const SizedBox(width: 48),
-                      ],
-                    ),
                   ),
-                ),
+                ],
               ),
             ],
           );

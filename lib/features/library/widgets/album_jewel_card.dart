@@ -15,6 +15,7 @@ class AlbumJewelCard extends StatelessWidget {
     this.onLongPress,
     this.coverFile,
     this.width = 144,
+    this.enableHero = true,
   });
 
   final Album album;
@@ -22,6 +23,7 @@ class AlbumJewelCard extends StatelessWidget {
   final VoidCallback? onLongPress;
   final File? coverFile;
   final double width;
+  final bool enableHero;
 
   @override
   Widget build(BuildContext context) {
@@ -30,88 +32,108 @@ class AlbumJewelCard extends StatelessWidget {
       '${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'}',
     ];
 
-    return SizedBox(
-      width: width,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: Key('album_card_${album.id}'),
-          borderRadius: BorderRadius.circular(BurnRadius.sm),
-          onTap: () {
-            BurnHaptics.tap();
-            onTap();
-          },
-          onLongPress: onLongPress == null
-              ? null
-              : () {
-                  BurnHaptics.lockOnPulse();
-                  onLongPress!();
-                },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              JewelCaseArt(
-                albumTitle: album.title,
-                artistName: album.artistName,
-                coverFile: coverFile,
-                isBurnedCd: album.isBurnedCd,
-                size: width,
-                borderRadius: BurnRadius.sm,
-              ),
-              const SizedBox(height: BurnSpace.s100),
-              Text(
+    final artwork = JewelCaseArt(
+      albumTitle: album.title,
+      artistName: album.artistName,
+      coverFile: coverFile,
+      isBurnedCd: album.isBurnedCd,
+      size: width,
+      borderRadius: BurnRadius.sm,
+    );
+    final heroArtwork = enableHero
+        ? Hero(
+            tag: albumCoverHeroTag(album.id),
+            createRectTween: burnCoverRectTween,
+            flightShuttleBuilder: buildAlbumCoverFlightShuttle(
+              albumTitle: album.title,
+              artistName: album.artistName,
+              coverFile: coverFile,
+              palette: AlbumVisualPalette.fromMetadata(
                 album.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: BurnColors.textPrimary,
-                  letterSpacing: -0.1,
-                ),
+                album.artistName,
               ),
-              const SizedBox(height: BurnSpace.s050),
-              Text(
-                subtitleParts.join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              if (album.isBurnedCd) ...[
-                const SizedBox(height: BurnSpace.s050),
-                CdrProvenanceBadge(
-                  burnedFromName: album.burnedFromName,
-                  burnedAt: album.burnedAt,
-                  compact: true,
-                ),
-              ] else if (album.isCustom) ...[
-                const SizedBox(height: BurnSpace.s050),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: BurnSpace.s075,
-                    vertical: BurnSpace.s025,
+            ),
+            child: artwork,
+          )
+        : artwork;
+
+    return PressableScale(
+      child: SizedBox(
+        width: width,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: Key('album_card_${album.id}'),
+            borderRadius: BorderRadius.circular(BurnRadius.sm),
+            onTap: () {
+              BurnHaptics.tap();
+              onTap();
+            },
+            onLongPress: onLongPress == null
+                ? null
+                : () {
+                    BurnHaptics.lockOnPulse();
+                    onLongPress!();
+                  },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                heroArtwork,
+                const SizedBox(height: BurnSpace.s100),
+                Text(
+                  album.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: BurnColors.textPrimary,
+                    letterSpacing: -0.1,
                   ),
-                  decoration: BoxDecoration(
-                    color: BurnColors.cdPrismViolet.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(BurnRadius.pill),
-                    border: Border.all(
-                      color: BurnColors.cdPrismViolet.withValues(alpha: 0.42),
-                      width: 0.8,
+                ),
+                const SizedBox(height: BurnSpace.s050),
+                Text(
+                  subtitleParts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                if (album.isBurnedCd) ...[
+                  const SizedBox(height: BurnSpace.s050),
+                  CdrProvenanceBadge(
+                    burnedFromName: album.burnedFromName,
+                    burnedAt: album.burnedAt,
+                    compact: true,
+                  ),
+                ] else if (album.isCustom) ...[
+                  const SizedBox(height: BurnSpace.s050),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: BurnSpace.s075,
+                      vertical: BurnSpace.s025,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BurnColors.cdPrismViolet.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(BurnRadius.pill),
+                      border: Border.all(
+                        color: BurnColors.cdPrismViolet.withValues(alpha: 0.42),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: const Text(
+                      'CUSTOM',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                        color: BurnColors.cdPrismViolet,
+                      ),
                     ),
                   ),
-                  child: const Text(
-                    'CUSTOM',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                      color: BurnColors.cdPrismViolet,
-                    ),
-                  ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
