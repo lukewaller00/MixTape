@@ -156,15 +156,30 @@ class _TransferHubViewState extends State<TransferHubView> {
             ),
           ),
           Expanded(
-            child: isReceive
-                ? KeyedSubtree(
-                    key: const Key('transfer_receive_section'),
-                    child: widget.receiveBody,
-                  )
-                : KeyedSubtree(
-                    key: const Key('transfer_send_section'),
-                    child: _buildSendSection(context, pageMargin),
-                  ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: BurnMotion.emphasizedCurve,
+              switchOutCurve: BurnMotion.exitCurve,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.025),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: isReceive
+                  ? KeyedSubtree(
+                      key: const Key('transfer_receive_section'),
+                      child: widget.receiveBody,
+                    )
+                  : KeyedSubtree(
+                      key: const Key('transfer_send_section'),
+                      child: _buildSendSection(context, pageMargin),
+                    ),
+            ),
           ),
         ],
       ),
@@ -428,15 +443,20 @@ class _HubSegmentButton extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: BurnMotion.emphasizedCurve,
           constraints: const BoxConstraints(minHeight: 42),
           padding: const EdgeInsets.symmetric(horizontal: 8),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(BurnRadius.pill),
-            border: selected
-                ? Border.all(color: accent.withValues(alpha: 0.45), width: 1)
-                : null,
+            border: Border.all(
+              color: selected
+                  ? accent.withValues(alpha: 0.45)
+                  : Colors.transparent,
+              width: 1,
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -621,6 +641,7 @@ class _TransferHubScreenState extends ConsumerState<TransferHubScreen> {
     final bottomInset = BurnLayout.miniPlayerClearance(
       context,
       hasTrack: playback.hasTrack,
+      includeFloatingNav: true,
     );
     final isLocked = burnState.state == TransferState.burning ||
         burnState.state == TransferState.verifying;

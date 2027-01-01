@@ -62,19 +62,28 @@ abstract final class BurnBreakpoints {
 /// Shared layout geometry & safe-area-aware clearance helpers.
 abstract final class BurnLayout {
   static const double navBarHeight = 64;
+  static const double floatingNavHeight = 60;
+  static const double floatingNavBottomGap = 12;
   static const double miniPlayerHeight = 76;
   static const double sheetMaxWidth = 560;
   static const double dialogMaxWidth = 420;
   static const double readingMaxWidth = 640;
   static const double miniPlayerMaxWidth = 520;
 
-  /// Bottom scroll clearance for content rendered behind the docked mini-player.
+  /// Bottom scroll clearance for content rendered behind the docked mini-player
+  /// and optional floating icon-only bottom navigation bar.
   static double miniPlayerClearance(
     BuildContext context, {
     required bool hasTrack,
+    bool includeFloatingNav = false,
   }) {
-    if (!hasTrack) return 0;
-    return miniPlayerHeight + BurnSpace.s200;
+    final isCompact = BurnBreakpoints.of(context) == WindowClass.compact;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final navClearance = (includeFloatingNav && isCompact)
+        ? floatingNavHeight + floatingNavBottomGap + BurnSpace.s150
+        : 0.0;
+    final playerClearance = hasTrack ? miniPlayerHeight + BurnSpace.s200 : 0.0;
+    return safeBottom + navClearance + playerClearance;
   }
 
   /// Safe-area- and keyboard-aware bottom padding for modal sheets.

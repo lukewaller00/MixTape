@@ -684,5 +684,73 @@ void main() {
       expect(find.byKey(const Key('mini_player_bar')), findsOneWidget);
       expect(find.text('Dead Air'), findsWidgets);
     });
+
+    testWidgets('Opening album from Shelf runs expanding Hero cover animation forward and back',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final tmpDir = Directory.systemTemp.createTempSync('burndrop_hero_ui_');
+      final storage = LibraryStorage(
+        libraryRoot: Directory('${tmpDir.path}/library')
+          ..createSync(recursive: true),
+        incomingRoot: Directory('${tmpDir.path}/incoming')
+          ..createSync(recursive: true),
+      );
+
+      final libraryRepo = InMemoryLibraryRepository();
+      final settingsRepo = InMemorySettingsRepository();
+      final sessionRepo = InMemoryTransferSessionRepository();
+      libraryRepo.seedAlbums(buildInMemorySampleAlbums());
+      addTearDown(() {
+        libraryRepo.dispose();
+        settingsRepo.dispose();
+        sessionRepo.dispose();
+        if (tmpDir.existsSync()) {
+          tmpDir.deleteSync(recursive: true);
+        }
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            libraryStorageProvider.overrideWithValue(storage),
+            libraryRepositoryProvider.overrideWithValue(libraryRepo),
+            settingsRepositoryProvider.overrideWithValue(settingsRepo),
+            transferSessionRepositoryProvider.overrideWithValue(sessionRepo),
+          ],
+          child: const BurnDropApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Tap album card and sample mid-flight Hero shuttle width
+      await tester.tap(find.text('Late Night FM'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+
+      final shuttleFinder = find.byKey(const Key('album_cover_hero_shuttle'));
+      expect(shuttleFinder, findsOneWidget);
+      final midWidth = tester.getSize(shuttleFinder).width;
+      expect(midWidth, greaterThan(144.0));
+      expect(midWidth, lessThan(412.0));
+
+      // Finish forward animation into Album Detail
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byKey(const Key('album_detail_play_btn')), findsOneWidget);
+      expect(shuttleFinder, findsNothing);
+
+      // Pop back and confirm reverse Hero flight runs cleanly
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(shuttleFinder, findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Late Night FM'), findsOneWidget);
+      expect(shuttleFinder, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

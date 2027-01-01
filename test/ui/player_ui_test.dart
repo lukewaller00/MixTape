@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:burndrop/app/floating_bottom_dock.dart';
 import 'package:burndrop/core/models/library_models.dart';
 import 'package:burndrop/core/theme/theme.dart';
 import 'package:burndrop/features/lyrics/domain/lyrics_models.dart';
@@ -169,9 +170,40 @@ void main() {
       expect(find.byKey(const Key('mini_player_bar')), findsNothing);
 
       var toggled = false;
-      var skipped = false;
+      var skippedNext = false;
+      var skippedPrev = false;
       var tapped = false;
 
+      // Track 0 at 0s -> Previous button disabled
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BurnTheme.dark(),
+          home: Scaffold(
+            body: MiniPlayerBarView(
+              state: BurnPlaybackState(
+                status: PlaybackStatus.playing,
+                album: _sampleBurnedAlbum(),
+                queue: _sampleTracks(),
+                currentIndex: 0,
+                position: Duration.zero,
+                duration: const Duration(seconds: 12),
+              ),
+              onTogglePlayPause: () => toggled = true,
+              onSkipPrevious: () => skippedPrev = true,
+              onSkipNext: () => skippedNext = true,
+              onTap: () => tapped = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final disabledPrevBtn = tester.widget<IconButton>(
+        find.byKey(const Key('mini_player_prev')),
+      );
+      expect(disabledPrevBtn.onPressed, isNull);
+
+      // Track 1 (or >3s position) -> Previous button enabled
       await tester.pumpWidget(
         MaterialApp(
           theme: BurnTheme.dark(),
@@ -186,7 +218,8 @@ void main() {
                 duration: const Duration(seconds: 12),
               ),
               onTogglePlayPause: () => toggled = true,
-              onSkipNext: () => skipped = true,
+              onSkipPrevious: () => skippedPrev = true,
+              onSkipNext: () => skippedNext = true,
               onTap: () => tapped = true,
             ),
           ),
@@ -198,14 +231,271 @@ void main() {
       expect(find.text('Dead Air'), findsOneWidget);
       expect(find.text('The Midnight Press • Late Night FM'), findsOneWidget);
 
+      await tester.tap(find.byKey(const Key('mini_player_prev')));
+      expect(skippedPrev, isTrue);
+
       await tester.tap(find.byKey(const Key('mini_player_play_pause')));
       expect(toggled, isTrue);
 
       await tester.tap(find.byKey(const Key('mini_player_next')));
-      expect(skipped, isTrue);
+      expect(skippedNext, isTrue);
 
       await tester.tap(find.byKey(const Key('mini_player_bar')));
       expect(tapped, isTrue);
+    });
+
+    testWidgets(
+        'FloatingBottomDock renders icon-only nav and morphs mini-player into right-side album orb',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final selected = <int>[];
+      var openedNowPlaying = false;
+      final activeState = BurnPlaybackState(
+        status: PlaybackStatus.playing,
+        album: _sampleBurnedAlbum(),
+        queue: _sampleTracks(),
+        currentIndex: 1,
+        position: const Duration(seconds: 5),
+        duration: const Duration(seconds: 12),
+      );
+
+      // Expanded state
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BurnTheme.dark(),
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: FloatingBottomDock(
+                    showBottomNav: true,
+                    selectedIndex: 0,
+                    onDestinationSelected: selected.add,
+                    playback: activeState,
+                    isCollapsed: false,
+                    onTogglePlayPause: () {},
+                    onSkipPrevious: () {},
+                    onSkipNext: () {},
+                    onOpenNowPlaying: () => openedNowPlaying = true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Floating nav pill is icon-only (zero visible Text labels inside it)
+      final navFinder = find.byKey(const Key('floating_nav_bar'));
+      expect(navFinder, findsOneWidget);
+      expect(
+        find.descendant(of: navFinder, matching: find.byType(Text)),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const Key('nav_shelf_btn')));
+      await tester.tap(find.byKey(const Key('shelf_playlists_btn')));
+      await tester.tap(find.byKey(const Key('shelf_receive_cd_btn')));
+      expect(selected, [0, 1, 2]);
+
+      // Mini-player bar visible with prev/play/next; docked orb hidden
+      expect(find.byKey(const Key('mini_player_bar')), findsOneWidget);
+      expect(find.byKey(const Key('mini_player_prev')), findsOneWidget);
+      expect(find.byKey(const Key('mini_player_play_pause')), findsOneWidget);
+      expect(find.byKey(const Key('mini_player_next')), findsOneWidget);
+      expect(find.byKey(const Key('mini_player_docked_orb')), findsNothing);
+
+      // Collapsed/morphed state
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BurnTheme.dark(),
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: FloatingBottomDock(
+                    showBottomNav: true,
+                    selectedIndex: 0,
+                    onDestinationSelected: selected.add,
+                    playback: activeState,
+                    isCollapsed: true,
+                    onTogglePlayPause: () {},
+                    onSkipPrevious: () {},
+                    onSkipNext: () {},
+                    onOpenNowPlaying: () => openedNowPlaying = true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      final orbFinder = find.byKey(const Key('mini_player_docked_orb'));
+      expect(orbFinder, findsOneWidget);
+      expect(find.byKey(const Key('mini_player_bar')), findsNothing);
+
+      final navRect = tester.getRect(navFinder);
+      final orbRect = tester.getRect(orbFinder);
+      expect(orbRect.left, greaterThanOrEqualTo(navRect.right));
+
+      await tester.tap(orbFinder);
+      expect(openedNowPlaying, isTrue);
+    });
+
+    testWidgets(
+        'Scroll-driven morph collapses on vertical scroll down, expands on scroll up, ignores horizontal scroll',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final activeState = BurnPlaybackState(
+        status: PlaybackStatus.playing,
+        album: _sampleBurnedAlbum(),
+        queue: _sampleTracks(),
+        currentIndex: 1,
+        position: const Duration(seconds: 5),
+        duration: const Duration(seconds: 12),
+      );
+
+      var isCollapsed = false;
+      var deltaAccum = 0.0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BurnTheme.dark(),
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              return Scaffold(
+                body: Stack(
+                  children: [
+                    NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification.metrics.axis != Axis.vertical) {
+                          return false;
+                        }
+                        if (notification is ScrollEndNotification) {
+                          deltaAccum = 0;
+                          return false;
+                        }
+                        if (notification is ScrollUpdateNotification) {
+                          if (notification.metrics.maxScrollExtent <= 0) {
+                            return false;
+                          }
+                          if (notification.metrics.pixels <= 8) {
+                            deltaAccum = 0;
+                            if (isCollapsed) {
+                              setState(() => isCollapsed = false);
+                            }
+                            return false;
+                          }
+                          final delta = notification.scrollDelta ?? 0;
+                          if (delta == 0) return false;
+                          if ((deltaAccum > 0 && delta < 0) ||
+                              (deltaAccum < 0 && delta > 0)) {
+                            deltaAccum = 0;
+                          }
+                          deltaAccum += delta;
+                          if (deltaAccum >= 24 && !isCollapsed) {
+                            deltaAccum = 0;
+                            setState(() => isCollapsed = true);
+                          } else if (deltaAccum <= -16 && isCollapsed) {
+                            deltaAccum = 0;
+                            setState(() => isCollapsed = false);
+                          }
+                        }
+                        return false;
+                      },
+                      child: ListView.builder(
+                        key: const Key('vertical_list'),
+                        itemCount: 30,
+                        itemExtent: 80,
+                        itemBuilder: (ctx, i) {
+                          if (i == 0) {
+                            return SizedBox(
+                              height: 80,
+                              child: ListView.builder(
+                                key: const Key('horizontal_carousel'),
+                                scrollDirection: Axis.horizontal,
+                                itemCount: 10,
+                                itemBuilder: (_, j) => SizedBox(
+                                  width: 100,
+                                  child: Center(child: Text('H$j')),
+                                ),
+                              ),
+                            );
+                          }
+                          return ListTile(title: Text('Row $i'));
+                        },
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: FloatingBottomDock(
+                        showBottomNav: true,
+                        selectedIndex: 0,
+                        onDestinationSelected: (_) {},
+                        playback: activeState,
+                        isCollapsed: isCollapsed,
+                        onTogglePlayPause: () {},
+                        onSkipPrevious: () {},
+                        onSkipNext: () {},
+                        onOpenNowPlaying: () {},
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Horizontal scroll must NOT collapse mini-player
+      await tester.drag(
+        find.byKey(const Key('horizontal_carousel')),
+        const Offset(-200, 0),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byKey(const Key('mini_player_bar')), findsOneWidget);
+      expect(find.byKey(const Key('mini_player_docked_orb')), findsNothing);
+
+      // Vertical scroll down -> collapses into orb
+      await tester.drag(
+        find.byKey(const Key('vertical_list')),
+        const Offset(0, -240),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byKey(const Key('mini_player_docked_orb')), findsOneWidget);
+      expect(find.byKey(const Key('mini_player_bar')), findsNothing);
+
+      // Vertical scroll up -> re-expands full mini-player bar
+      await tester.drag(
+        find.byKey(const Key('vertical_list')),
+        const Offset(0, 120),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byKey(const Key('mini_player_bar')), findsOneWidget);
+      expect(find.byKey(const Key('mini_player_docked_orb')), findsNothing);
     });
 
     testWidgets('NowPlayingView displays spinning disc, provenance, transport, and tracklist drawer',
@@ -224,15 +514,12 @@ void main() {
       final fakeController = _FakePlaybackController(state);
       addTearDown(fakeController.dispose);
 
-      String? burnedAlbumId;
-
       await tester.pumpWidget(
         MaterialApp(
           theme: BurnTheme.dark(),
           home: NowPlayingView(
             state: state,
             controller: fakeController,
-            onBurnAlbum: (id) => burnedAlbumId = id,
           ),
         ),
       );
@@ -256,12 +543,8 @@ void main() {
       await tester.tap(find.byKey(const Key('now_playing_prev')));
       expect(fakeController.prevCalled, isTrue);
 
-      // Burn Copy shortcut
-      await tester.tap(find.byKey(const Key('now_playing_burn_cta')));
-      expect(burnedAlbumId, 'alb-1');
-
-      // Tracklist drawer
-      await tester.ensureVisible(find.byKey(const Key('now_playing_tracklist_btn')));
+      // Burn button removed from top bar; replaced by Tracklist drawer button
+      expect(find.byKey(const Key('now_playing_burn_cta')), findsNothing);
       await tester.tap(find.byKey(const Key('now_playing_tracklist_btn')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

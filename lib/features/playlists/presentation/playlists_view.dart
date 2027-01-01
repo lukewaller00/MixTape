@@ -104,6 +104,7 @@ class PlaylistsView extends ConsumerWidget {
     final effectiveBottomInset = BurnLayout.miniPlayerClearance(
       context,
       hasTrack: playback.hasTrack,
+      includeFloatingNav: true,
     );
     final windowClass = BurnBreakpoints.of(context);
     final pageMargin = BurnBreakpoints.pageMargin(context);

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:burn_transport/burn_transport.dart';
+import 'package:burndrop/app/floating_bottom_dock.dart';
 import 'package:burndrop/app/providers.dart';
 import 'package:burndrop/core/models/models.dart';
 import 'package:burndrop/core/storage/library_storage.dart';
@@ -18,7 +19,6 @@ import 'package:burndrop/features/lyrics/domain/lyrics_models.dart';
 import 'package:burndrop/features/lyrics/presentation/lyrics_editor_sheet.dart';
 import 'package:burndrop/features/player/data/burn_audio_handler.dart';
 import 'package:burndrop/features/player/domain/playback_state.dart';
-import 'package:burndrop/features/player/presentation/mini_player_bar.dart';
 import 'package:burndrop/features/player/presentation/now_playing_screen.dart';
 import 'package:burndrop/features/playlists/presentation/playlist_detail_view.dart';
 import 'package:burndrop/features/playlists/presentation/playlist_track_picker_sheet.dart';
@@ -455,45 +455,39 @@ void main() {
         filename: '01_shelf_empty.png',
         child: Scaffold(
           backgroundColor: BurnColors.cabinetBg,
-          body: CdShelfView(
-            sections: const [],
-            settings: const AppSettings(),
-            showInlineNavActions: false,
-            onOpenAlbum: (_) {},
-            onQuickBurnAlbum: (_) {},
-            onOpenReceive: () {},
-            onOpenImport: () {},
-            onOpenSettings: () {},
-            onLoadSampleAlbums: () {},
-            onOpenPlaylists: () {},
-          ),
-          bottomNavigationBar: DecoratedBox(
-            decoration: const BoxDecoration(
-              border: Border(
-                top: BorderSide(color: BurnColors.cabinetHairline),
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: CdShelfView(
+                  sections: const [],
+                  settings: const AppSettings(),
+                  showInlineNavActions: false,
+                  onOpenAlbum: (_) {},
+                  onQuickBurnAlbum: (_) {},
+                  onOpenReceive: () {},
+                  onOpenImport: () {},
+                  onOpenSettings: () {},
+                  onLoadSampleAlbums: () {},
+                  onOpenPlaylists: () {},
+                ),
               ),
-            ),
-            child: NavigationBar(
-              selectedIndex: 0,
-              onDestinationSelected: (_) {},
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.album_outlined),
-                  selectedIcon: Icon(Icons.album_rounded),
-                  label: 'Shelf',
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: FloatingBottomDock(
+                  showBottomNav: true,
+                  selectedIndex: 0,
+                  onDestinationSelected: (_) {},
+                  playback: const BurnPlaybackState(),
+                  isCollapsed: false,
+                  onTogglePlayPause: () {},
+                  onSkipPrevious: () {},
+                  onSkipNext: () {},
+                  onOpenNowPlaying: () {},
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.queue_music_outlined),
-                  selectedIcon: Icon(Icons.queue_music_rounded),
-                  label: 'Playlists',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.wifi_tethering_rounded),
-                  selectedIcon: Icon(Icons.wifi_tethering_rounded),
-                  label: 'Receive',
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -521,7 +515,11 @@ void main() {
                   sections: sections,
                   settings: const AppSettings(),
                   showInlineNavActions: false,
-                  bottomInset: BurnLayout.miniPlayerHeight + BurnSpace.s200,
+                  bottomInset: BurnLayout.floatingNavHeight +
+                      BurnLayout.floatingNavBottomGap +
+                      BurnSpace.s150 +
+                      BurnLayout.miniPlayerHeight +
+                      BurnSpace.s200,
                   onOpenAlbum: (_) {},
                   onQuickBurnAlbum: (_) {},
                   onOpenReceive: () {},
@@ -535,43 +533,19 @@ void main() {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: MiniPlayerBarView(
-                  state: playbackState,
-                  applyBottomSafeArea: false,
+                child: FloatingBottomDock(
+                  showBottomNav: true,
+                  selectedIndex: 0,
+                  onDestinationSelected: (_) {},
+                  playback: playbackState,
+                  isCollapsed: false,
                   onTogglePlayPause: () {},
+                  onSkipPrevious: () {},
                   onSkipNext: () {},
-                  onTap: () {},
+                  onOpenNowPlaying: () {},
                 ),
               ),
             ],
-          ),
-          bottomNavigationBar: DecoratedBox(
-            decoration: const BoxDecoration(
-              border: Border(
-                top: BorderSide(color: BurnColors.cabinetHairline),
-              ),
-            ),
-            child: NavigationBar(
-              selectedIndex: 0,
-              onDestinationSelected: (_) {},
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.album_outlined),
-                  selectedIcon: Icon(Icons.album_rounded),
-                  label: 'Shelf',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.queue_music_outlined),
-                  selectedIcon: Icon(Icons.queue_music_rounded),
-                  label: 'Playlists',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.wifi_tethering_rounded),
-                  selectedIcon: Icon(Icons.wifi_tethering_rounded),
-                  label: 'Receive',
-                ),
-              ],
-            ),
           ),
         ),
       );
@@ -732,15 +706,29 @@ void main() {
         filename: '07_receive_cd_ready.png',
         child: Scaffold(
           backgroundColor: BurnColors.cabinetBg,
-          body: TransferHubView(
-            activeSection: TransferHubSection.receive,
-            onSectionChanged: (_) {},
-            shelfSections: sections,
-            onSendAlbum: (_) {},
-            onOpenScanQr: () {},
-            receiveBody: _buildEmbeddedBurnView(snap),
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: TransferHubView(
+                  activeSection: TransferHubSection.receive,
+                  onSectionChanged: (_) {},
+                  shelfSections: sections,
+                  onSendAlbum: (_) {},
+                  onOpenScanQr: () {},
+                  bottomInset: BurnLayout.floatingNavHeight +
+                      BurnLayout.floatingNavBottomGap +
+                      BurnSpace.s150,
+                  receiveBody: _buildEmbeddedBurnView(snap),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _galleryReceiveBottomNav(),
+              ),
+            ],
           ),
-          bottomNavigationBar: _galleryReceiveBottomNav(),
         ),
       );
     });
@@ -802,7 +790,30 @@ void main() {
           playlistRepositoryProvider.overrideWithValue(plRepo),
           playbackControllerProvider.overrideWithValue(playback),
         ],
-        child: const PlaylistsView(),
+        child: Scaffold(
+          backgroundColor: BurnColors.cabinetBg,
+          body: Stack(
+            children: [
+              const Positioned.fill(child: PlaylistsView()),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: FloatingBottomDock(
+                  showBottomNav: true,
+                  selectedIndex: 1,
+                  onDestinationSelected: (_) {},
+                  playback: const BurnPlaybackState(),
+                  isCollapsed: false,
+                  onTogglePlayPause: () {},
+                  onSkipPrevious: () {},
+                  onSkipNext: () {},
+                  onOpenNowPlaying: () {},
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     });
 
@@ -981,14 +992,28 @@ void main() {
         filename: '19_transfer_send_section.png',
         child: Scaffold(
           backgroundColor: BurnColors.cabinetBg,
-          body: TransferHubView(
-            activeSection: TransferHubSection.send,
-            onSectionChanged: (_) {},
-            shelfSections: sections,
-            onSendAlbum: (_) {},
-            receiveBody: const SizedBox.shrink(),
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: TransferHubView(
+                  activeSection: TransferHubSection.send,
+                  onSectionChanged: (_) {},
+                  shelfSections: sections,
+                  onSendAlbum: (_) {},
+                  bottomInset: BurnLayout.floatingNavHeight +
+                      BurnLayout.floatingNavBottomGap +
+                      BurnSpace.s150,
+                  receiveBody: const SizedBox.shrink(),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _galleryReceiveBottomNav(),
+              ),
+            ],
           ),
-          bottomNavigationBar: _galleryReceiveBottomNav(),
         ),
       );
     });
@@ -1041,6 +1066,62 @@ void main() {
         ),
       );
     });
+
+    testWidgets('22 Shelf Scrolled + Morphed Dock', (tester) async {
+      final playbackState = BurnPlaybackState(
+        status: PlaybackStatus.playing,
+        album: sampleDetail.album,
+        queue: sampleDetail.tracks,
+        currentIndex: 2,
+        position: const Duration(minutes: 1, seconds: 42),
+        duration: const Duration(minutes: 4, seconds: 2),
+      );
+
+      await pumpAndCapture(
+        tester,
+        filename: '22_shelf_scrolled_morphed_dock.png',
+        child: Scaffold(
+          backgroundColor: BurnColors.cabinetBg,
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: CdShelfView(
+                  sections: sections,
+                  settings: const AppSettings(),
+                  showInlineNavActions: false,
+                  bottomInset: BurnLayout.floatingNavHeight +
+                      BurnLayout.floatingNavBottomGap +
+                      BurnSpace.s150,
+                  onOpenAlbum: (_) {},
+                  onQuickBurnAlbum: (_) {},
+                  onOpenReceive: () {},
+                  onOpenImport: () {},
+                  onOpenSettings: () {},
+                  onLoadSampleAlbums: () {},
+                  onOpenPlaylists: () {},
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: FloatingBottomDock(
+                  showBottomNav: true,
+                  selectedIndex: 0,
+                  onDestinationSelected: (_) {},
+                  playback: playbackState,
+                  isCollapsed: true,
+                  onTogglePlayPause: () {},
+                  onSkipPrevious: () {},
+                  onSkipNext: () {},
+                  onOpenNowPlaying: () {},
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
   });
 }
 
@@ -1068,31 +1149,16 @@ Widget _buildEmbeddedBurnView(BurnUiSnapshot snapshot) {
 }
 
 Widget _galleryReceiveBottomNav() {
-  return DecoratedBox(
-    decoration: const BoxDecoration(
-      border: Border(top: BorderSide(color: BurnColors.cabinetHairline)),
-    ),
-    child: NavigationBar(
-      selectedIndex: 2,
-      onDestinationSelected: (_) {},
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.album_outlined),
-          selectedIcon: Icon(Icons.album_rounded),
-          label: 'Shelf',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.queue_music_outlined),
-          selectedIcon: Icon(Icons.queue_music_rounded),
-          label: 'Playlists',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.wifi_tethering_rounded),
-          selectedIcon: Icon(Icons.wifi_tethering_rounded),
-          label: 'Receive',
-        ),
-      ],
-    ),
+  return FloatingBottomDock(
+    showBottomNav: true,
+    selectedIndex: 2,
+    onDestinationSelected: (_) {},
+    playback: const BurnPlaybackState(),
+    isCollapsed: false,
+    onTogglePlayPause: () {},
+    onSkipPrevious: () {},
+    onSkipNext: () {},
+    onOpenNowPlaying: () {},
   );
 }
 
